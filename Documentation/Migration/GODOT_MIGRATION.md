@@ -4,12 +4,13 @@ The shipping target for the Nairobi Racing migration is a native, Android-first
 Godot 4 game under `GodotProject/`. The Unreal project and the legacy web
 prototype remain in the repository as references.
 
-> **Status: Gate 1 complete as source and locally verified headlessly.** The Godot
-> project imports, its GDScript suite passes, both scenes run headlessly, and the
-> tracked Android debug preset exports a signed debug APK **in this environment**.
-> The GitHub Actions workflow has been added but **has not run yet** — no workflow
-> URL or artifact exists at the time of writing. Nothing has been run on a real
-> Android device, so there are no FPS, thermal or compatibility claims.
+> **Status: Gate 1 complete, verified locally and in CI.** The Godot project
+> imports, its GDScript suite passes, both scenes run headlessly, and the tracked
+> Android debug preset exports a signed debug APK both locally and in GitHub
+> Actions. The `Android APK` workflow ran green on PR #1
+> ([run 46316527142](https://github.com/brokadevelopers-254/Racing-/actions/runs/46316527142))
+> and uploaded the `NairobiRacing-debug-apk-*` artifact. Nothing has been run on a
+> real Android device, so there are no FPS, thermal or compatibility claims.
 
 ## Engine pin
 
@@ -122,6 +123,10 @@ is a prebuilt-template (non-Gradle) export. It excludes `tests/*` from the packa
    `NairobiRacing-debug-apk-<sha>` (14-day retention) and reports size and SHA in
    the job summary.
 
+Latest verified run: [46316527142](https://github.com/brokadevelopers-254/Racing-/actions/runs/46316527142)
+(commit `fcce4ed`, all 16 steps green). The same commit's `CI` workflow is green
+too, including the legacy rule harness, legacy prototype suite and data checks.
+
 The legacy `ci.yml` keeps the Unreal data, legacy web suite and data validation
 checks, and now also fails when the Godot data is stale. The Unreal build job
 remains opt-in via a self-hosted runner and is no longer the only gate.
@@ -156,10 +161,11 @@ a signed AAB requires owner-supplied keystore secrets and a separate workflow.
 | Node data validator | 58 checks pass |
 | Legacy prototype suite | 15/15 pass (unchanged) |
 | Unreal CSV drift | none (unchanged) |
+| GitHub Actions `Android APK` (run 46316527142) | all steps green: data drift gate, pinned SDK/engine install, headless import, tests, scene smoke tests, APK export and artifact upload |
+| GitHub Actions `CI` (same commit) | green, including the legacy C++ harness (108 checks) and data checks |
 
 Not verified: installation or play on a physical Android device, frame rate,
-memory, thermal behaviour, touch feel, audio quality, or the GitHub Actions run
-(workflow not yet executed).
+memory, thermal behaviour, touch feel and audio quality.
 
 ## Known limitations and risks
 

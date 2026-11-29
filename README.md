@@ -136,8 +136,8 @@ Enhanced Input assets are the shipping path; the legacy axis mappings in
 - The Godot game has **not** run on a physical Android device; no frame-rate,
   thermal or device-compatibility claims exist.
 - Godot car handling, suspension and drift are untuned starting points.
-- The Godot CI APK workflow is committed but has not run yet; the APK was exported
-  and verified locally, only as a debug QA build.
+- The Godot APK workflow produces a **debug QA** artifact, not a signed release;
+  it is green in CI and also exports locally.
 - All Godot city/vehicle geometry is procedural greybox, not production art.
 - No Unreal build has succeeded yet in this environment (no engine available).
 - No editor session, Play-In-Editor run, packaged build, or screenshot exists.
