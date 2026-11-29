@@ -73,14 +73,16 @@ jobs:
           unzip -q -o /tmp/cmdline-tools.zip -d "$SDK/cmdline-tools"
           mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
           export PATH="$SDK/cmdline-tools/latest/bin:$PATH"
-          yes | sdkmanager --sdk_root="$SDK" --licenses > /dev/null
+          # `yes` is killed by SIGPIPE when sdkmanager stops reading; ignore that
+          # exit status explicitly so pipefail does not fail the step.
+          yes | sdkmanager --sdk_root="$SDK" --licenses > /tmp/android-licenses.log 2>&1 || true
           sdkmanager --sdk_root="$SDK" --install \
             "platform-tools" \
             "build-tools;35.0.1" \
             "platforms;android-35" \
             "cmdline-tools;latest" \
             "cmake;3.10.2.4988404" \
-            "ndk;28.1.13356709"
+            "ndk;28.1.13356709" 2>&1 | tee /tmp/android-sdk-install.log
           test -d "$SDK/platform-tools"
           test -x "$SDK/build-tools/35.0.1/apksigner"
           test -d "$SDK/platforms/android-35"
