@@ -1,0 +1,71 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/arcade_vehicle_controller.gd" id="1_car"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(1.9, 1.25, 4.4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_body"]
+size = Vector3(1.9, 1.05, 4.3)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_wheel"]
+top_radius = 0.34
+bottom_radius = 0.34
+height = 0.3
+radial_segments = 12
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_paint"]
+albedo_color = Color(0.917, 0.345, 0.047, 1)
+metallic = 0.35
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_tyre"]
+albedo_color = Color(0.06, 0.06, 0.07, 1)
+roughness = 0.95
+
+[node name="PlayerCar" type="CharacterBody3D"]
+collision_layer = 1
+collision_mask = 3
+script = ExtResource("1_car")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.72, 0)
+shape = SubResource("BoxShape3D_body")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.78, 0)
+mesh = SubResource("BoxMesh_body")
+material_override = SubResource("StandardMaterial3D_paint")
+
+[node name="Cabin" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.42, 0.25)
+mesh = SubResource("BoxMesh_body")
+scale = Vector3(0.82, 0.55, 0.5)
+material_override = SubResource("StandardMaterial3D_tyre")
+
+[node name="Wheels" type="Node3D" parent="."]
+
+[node name="WheelFL" type="MeshInstance3D" parent="Wheels"]
+position = Vector3(-0.95, 0.34, -1.45)
+rotation = Vector3(0, 0, 1.5708)
+mesh = SubResource("CylinderMesh_wheel")
+material_override = SubResource("StandardMaterial3D_tyre")
+
+[node name="WheelFR" type="MeshInstance3D" parent="Wheels"]
+position = Vector3(0.95, 0.34, -1.45)
+rotation = Vector3(0, 0, 1.5708)
+mesh = SubResource("CylinderMesh_wheel")
+material_override = SubResource("StandardMaterial3D_tyre")
+
+[node name="WheelRL" type="MeshInstance3D" parent="Wheels"]
+position = Vector3(-0.95, 0.34, 1.45)
+rotation = Vector3(0, 0, 1.5708)
+mesh = SubResource("CylinderMesh_wheel")
+material_override = SubResource("StandardMaterial3D_tyre")
+
+[node name="WheelRR" type="MeshInstance3D" parent="Wheels"]
+position = Vector3(0.95, 0.34, 1.45)
+rotation = Vector3(0, 0, 1.5708)
+mesh = SubResource("CylinderMesh_wheel")
+material_override = SubResource("StandardMaterial3D_tyre")

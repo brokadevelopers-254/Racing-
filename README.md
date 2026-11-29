@@ -7,13 +7,16 @@ The Nairobi identity is the point: Uhuru Highway, Kenyatta Avenue, Moi Avenue, K
 Times Tower, Nyayo Stadium, left-hand matatu traffic, and a CBD street circuit that keeps
 the prototype's landmarks and checkpoints in their relative positions.
 
-> **Status: Gate 1 (native project foundation) complete as source; Unreal compilation not
-> yet performed.** This environment has no Unreal Engine, no MSVC/.NET and not enough disk
-> for an engine install, so every Unreal-facing `.cpp` is written and architecturally
-> wired but **unverified by a compiler**. What *was* compiled, executed and verified here:
-> the engine-free race-rule core (108 checks), the preserved legacy suite (15/15), the map
-> migration (7 tables, validated) and the data-table contract (42 checks).
-> Read [TOOLCHAIN_STATUS](Documentation/Environment/TOOLCHAIN_STATUS.md) before claiming anything runs.
+> **Status: migrating to Godot 4.7.2 as the shipping target.** The native Godot
+> project in [`GodotProject/`](GodotProject) passes headless validation (138 checks),
+> imports cleanly and exports a signed Android **debug APK** from the tracked
+> `Android Debug` preset; `.github/workflows/android-apk.yml` automates that build.
+> See [GODOT_MIGRATION](Documentation/Migration/GODOT_MIGRATION.md) for what is
+> actually implemented, stubbed and still unverified (no device run, no FPS claims).
+> No Unreal compilation has ever been performed in this environment; the Unreal C++
+> foundation remains an uncompiled historical reference. Read
+> [TOOLCHAIN_STATUS](Documentation/Environment/TOOLCHAIN_STATUS.md) before claiming
+> anything about it runs.
 
 ## Repository layout
 
@@ -40,9 +43,30 @@ Source/
 Config/                       Engine/game/input ini
 Content/                      Data/ (migrated CSV), Maps, Vehicles, Environment, Audio, ...
 LegacyWebPrototype/           The original React/Three.js app, preserved as migration reference
+GodotProject/                 Native Godot 4.7.2 Android game (active shipping target)
+  data/                       Generated metres JSON + hashed data manifest
 Documentation/                Architecture, migration, assets, testing, release
 Tools/                        Migration exporter, data validator, sim harness, editor scripts
 ```
+
+## Quick start — Godot 4.7.2 (active target)
+
+```bash
+npx tsx Tools/Migration/export_godot_track_data.ts   # regenerate Godot data
+godot --headless --path GodotProject --editor --quit  # import/validate
+godot --headless --path GodotProject --script res://tests/run_tests.gd
+godot --path GodotProject                            # play (menu -> race)
+```
+
+Android debug APK (needs JDK 17 and the Android SDK; the workflow pins both):
+
+```bash
+godot --headless --path GodotProject --export-debug "Android Debug" dist/NairobiRacing-debug.apk
+```
+
+Data pipeline, CI details, verification evidence and honest limitations live in
+[GODOT_MIGRATION](Documentation/Migration/GODOT_MIGRATION.md). The engine-free
+Unreal/legacy checks below still run and are still useful.
 
 ## Quick start (no Unreal required)
 
@@ -93,6 +117,8 @@ Enhanced Input assets are the shipping path; the legacy axis mappings in
 
 | Document | Contents |
 | --- | --- |
+| [Gate 0 audit](Documentation/Migration/GATE0_AUDIT.md) | Authoritative source decision, data/feature contracts, baseline evidence |
+| [Godot migration](Documentation/Migration/GODOT_MIGRATION.md) | Engine pin, layout, data pipeline, CI, verification record, limitations |
 | [Implementation blueprint](Documentation/Architecture/BLUEPRINT.md) | The 15-point technical plan, milestones, infrastructure, risks |
 | [Architecture](Documentation/Architecture/ARCHITECTURE.md) | Module/class map, data flow, authority boundaries, conventions |
 | [Migration map](Documentation/Migration/MIGRATION_MAP.md) | Full prototype audit and feature-by-feature disposition |
@@ -107,6 +133,12 @@ Enhanced Input assets are the shipping path; the legacy axis mappings in
 
 ## What is deliberately not claimed
 
+- The Godot game has **not** run on a physical Android device; no frame-rate,
+  thermal or device-compatibility claims exist.
+- Godot car handling, suspension and drift are untuned starting points.
+- The Godot CI APK workflow is committed but has not run yet; the APK was exported
+  and verified locally, only as a debug QA build.
+- All Godot city/vehicle geometry is procedural greybox, not production art.
 - No Unreal build has succeeded yet in this environment (no engine available).
 - No editor session, Play-In-Editor run, packaged build, or screenshot exists.
 - No multiplayer session has been run; the online layer is an explicit, documented boundary.

@@ -43,6 +43,17 @@ coverage/
 .DS_Store
 
 # ---------------------------------------------------------------------------
+# Godot 4 (import/cache data is generated) and build outputs
+# ---------------------------------------------------------------------------
+GodotProject/.godot/
+GodotProject/android/
+.tools/
+GodotProject/build/
+*.apk
+*.aab
+*.keystore
+
+# ---------------------------------------------------------------------------
 # Secrets and tooling
 # ---------------------------------------------------------------------------
 .env

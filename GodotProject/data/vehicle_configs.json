@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "generated_from": "LegacyWebPrototype/src/game/nairobiMap.ts",
+  "note": "Legacy TypeScript accel/handling values are arcade integrator parameters, not SI units. Derived forces and suspension values are documented untuned starting points until Gate 2 device tuning.",
+  "nitro": {
+    "duration_seconds": 3.5,
+    "recharge_seconds": 6,
+    "multiplier": 1.42
+  },
+  "vehicles": [
+    {
+      "id": "rally",
+      "display_name": "Safari Rally GT",
+      "subtitle": "Twin-turbo AWD tarmac coupe · 230 km/h",
+      "plate": "KDR 254N",
+      "mass_kg": 1380,
+      "engine_force_n": 15870,
+      "brake_force_n": 20010,
+      "max_steer_rate_rad": 2.95,
+      "max_speed_mps": 64,
+      "max_speed_kph": 230,
+      "lateral_grip": 9.45,
+      "drift_grip": 0.9,
+      "downforce": 1.4,
+      "suspension_stiffness": 38,
+      "suspension_damping": 4.6,
+      "nitro_multiplier": 1.42,
+      "nitro_duration_seconds": 3.5,
+      "nitro_recharge_seconds": 6,
+      "primary_color": "#ea580c",
+      "accent_color": "#facc15",
+      "badge_color": "#ea580c",
+      "legacy": {
+        "max_speed_mps": 64,
+        "accel": 46,
+        "handling": 2.95,
+        "drift_grip": 0.9
+      },
+      "tuning_status": "untuned-starting-point"
+    },
+    {
+      "id": "nganya",
+      "display_name": "Nganya 111 Turbo",
+      "subtitle": "Widebody Nairobi street matatu · High Nitro",
+      "plate": "KDM 111G",
+      "mass_kg": 2050,
+      "engine_force_n": 21525,
+      "brake_force_n": 29725,
+      "max_steer_rate_rad": 2.55,
+      "max_speed_mps": 59,
+      "max_speed_kph": 212,
+      "lateral_grip": 8.82,
+      "drift_grip": 0.84,
+      "downforce": 1,
+      "suspension_stiffness": 30,
+      "suspension_damping": 4,
+      "nitro_multiplier": 1.42,
+      "nitro_duration_seconds": 3.5,
+      "nitro_recharge_seconds": 6,
+      "primary_color": "#f59e0b",
+      "accent_color": "#06b6d4",
+      "badge_color": "#f59e0b",
+      "legacy": {
+        "max_speed_mps": 59,
+        "accel": 42,
+        "handling": 2.55,
+        "drift_grip": 0.84
+      },
+      "tuning_status": "untuned-starting-point"
+    },
+    {
+      "id": "safari",
+      "display_name": "Savannah V8 Cruiser",
+      "subtitle": "Armored twin-V8 diplomatic interceptor",
+      "plate": "KDL 001A",
+      "mass_kg": 2320,
+      "engine_force_n": 25520,
+      "brake_force_n": 33640,
+      "max_steer_rate_rad": 2.65,
+      "max_speed_mps": 57,
+      "max_speed_kph": 205,
+      "lateral_grip": 9.24,
+      "drift_grip": 0.88,
+      "downforce": 1.25,
+      "suspension_stiffness": 34,
+      "suspension_damping": 4.4,
+      "nitro_multiplier": 1.42,
+      "nitro_duration_seconds": 3.5,
+      "nitro_recharge_seconds": 6,
+      "primary_color": "#059669",
+      "accent_color": "#f8fafc",
+      "badge_color": "#10b981",
+      "legacy": {
+        "max_speed_mps": 57,
+        "accel": 44,
+        "handling": 2.65,
+        "drift_grip": 0.88
+      },
+      "tuning_status": "untuned-starting-point"
+    }
+  ]
+}

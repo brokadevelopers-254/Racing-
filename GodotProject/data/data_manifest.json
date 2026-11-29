@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "generated_from": "LegacyWebPrototype/src/game/nairobiMap.ts",
+  "generator": "Tools/Migration/export_godot_track_data.ts",
+  "coordinate_system": "Godot/three.js convention: +X east, +Z south, +Y up. heading_rad 0 faces north (-Z), +PI/2 faces east (+X).",
+  "counts": {
+    "checkpoints": 7,
+    "racing_line_points": 23,
+    "streets": 8,
+    "landmarks": 10,
+    "roundabouts": 5,
+    "city_blocks": 20,
+    "expressway_piers": 8,
+    "vehicles": 3
+  },
+  "circuit_length_metres": 1326.3,
+  "spawn": {
+    "x": -168,
+    "z": -50.5,
+    "y": 0,
+    "heading_rad": 1.5707963267948966
+  },
+  "files": {
+    "nairobi_track.json": {
+      "sha256": "b9e5f25fd6a8201d77f2b4c6f44be4eecbd2c67ce9283bfcf143c75a5702ed2c",
+      "bytes": 20562
+    },
+    "vehicle_configs.json": {
+      "sha256": "f9c4930a0e5d8d32a8a90ba08c287077f93db19ab20c93e0c5abcdc8b793410e",
+      "bytes": 3005
+    }
+  }
+}

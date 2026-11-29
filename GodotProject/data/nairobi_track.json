@@ -1,0 +1,883 @@
+{
+  "schema_version": 1,
+  "generated_from": "LegacyWebPrototype/src/game/nairobiMap.ts",
+  "units": "metres",
+  "coordinate_system": "Godot/three.js convention: +X east, +Z south, +Y up. heading_rad 0 faces north (-Z), +PI/2 faces east (+X).",
+  "world_bounds": {
+    "min_x": -245,
+    "max_x": 235,
+    "min_z": -245,
+    "max_z": 275
+  },
+  "spawn": {
+    "x": -168,
+    "z": -50.5,
+    "y": 0,
+    "heading_rad": 1.5707963267948966
+  },
+  "finish_line": {
+    "id": "finish-line",
+    "name": "Nairobi GP Finish Line",
+    "x": -95,
+    "z": -14,
+    "heading_rad": 0,
+    "half_width": 16,
+    "half_depth": 13
+  },
+  "circuit_length_metres": 1326.3,
+  "checkpoint_order": [
+    "kicc",
+    "archives",
+    "afya-centre",
+    "times-tower",
+    "nyayo-stadium",
+    "uhuru-park",
+    "finish-line"
+  ],
+  "checkpoints": [
+    {
+      "id": "kicc",
+      "order": 1,
+      "landmark_id": "kicc",
+      "name": "KICC Tower",
+      "x": -18,
+      "z": 35,
+      "radius_m": 16,
+      "is_finish_line": false
+    },
+    {
+      "id": "archives",
+      "order": 2,
+      "landmark_id": "archives",
+      "name": "National Archives",
+      "x": 55,
+      "z": -12,
+      "radius_m": 16,
+      "is_finish_line": false
+    },
+    {
+      "id": "afya-centre",
+      "order": 3,
+      "landmark_id": "afya-centre",
+      "name": "Afya Centre",
+      "x": 135,
+      "z": 86,
+      "radius_m": 16,
+      "is_finish_line": false
+    },
+    {
+      "id": "times-tower",
+      "order": 4,
+      "landmark_id": "times-tower",
+      "name": "Times Tower",
+      "x": -22,
+      "z": 110,
+      "radius_m": 16,
+      "is_finish_line": false
+    },
+    {
+      "id": "nyayo-stadium",
+      "order": 5,
+      "landmark_id": "nyayo-stadium",
+      "name": "Nyayo Stadium",
+      "x": -95,
+      "z": 220,
+      "radius_m": 16,
+      "is_finish_line": false
+    },
+    {
+      "id": "uhuru-park",
+      "order": 6,
+      "landmark_id": "uhuru-park",
+      "name": "Uhuru Park",
+      "x": -95,
+      "z": 18,
+      "radius_m": 16,
+      "is_finish_line": false
+    },
+    {
+      "id": "finish-line",
+      "order": 7,
+      "landmark_id": "finish-line",
+      "name": "Finish Line",
+      "x": -95,
+      "z": -14,
+      "radius_m": 16,
+      "is_finish_line": true
+    }
+  ],
+  "racing_line": [
+    {
+      "order": 0,
+      "x": -118,
+      "z": -50.5,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 54
+    },
+    {
+      "order": 1,
+      "x": -95,
+      "z": -61,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 36
+    },
+    {
+      "order": 2,
+      "x": -68,
+      "z": -49,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 56
+    },
+    {
+      "order": 3,
+      "x": 52,
+      "z": -49,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 42
+    },
+    {
+      "order": 4,
+      "x": 52,
+      "z": 32,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 38
+    },
+    {
+      "order": 5,
+      "x": -18,
+      "z": 35,
+      "checkpoint_id": "kicc",
+      "is_finish_line": false,
+      "max_speed_kph": 44
+    },
+    {
+      "order": 6,
+      "x": 55,
+      "z": 32,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 42
+    },
+    {
+      "order": 7,
+      "x": 55,
+      "z": -12,
+      "checkpoint_id": "archives",
+      "is_finish_line": false,
+      "max_speed_kph": 48
+    },
+    {
+      "order": 8,
+      "x": 58,
+      "z": -45,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 38
+    },
+    {
+      "order": 9,
+      "x": 132,
+      "z": -42,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 42
+    },
+    {
+      "order": 10,
+      "x": 135,
+      "z": 86,
+      "checkpoint_id": "afya-centre",
+      "is_finish_line": false,
+      "max_speed_kph": 45
+    },
+    {
+      "order": 11,
+      "x": 132,
+      "z": 115,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 38
+    },
+    {
+      "order": 12,
+      "x": 65,
+      "z": 112,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 36
+    },
+    {
+      "order": 13,
+      "x": -22,
+      "z": 110,
+      "checkpoint_id": "times-tower",
+      "is_finish_line": false,
+      "max_speed_kph": 50
+    },
+    {
+      "order": 14,
+      "x": -78,
+      "z": 112,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 35
+    },
+    {
+      "order": 15,
+      "x": -95,
+      "z": 132,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 48
+    },
+    {
+      "order": 16,
+      "x": -95,
+      "z": 200,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 56
+    },
+    {
+      "order": 17,
+      "x": -95,
+      "z": 220,
+      "checkpoint_id": "nyayo-stadium",
+      "is_finish_line": false,
+      "max_speed_kph": 36
+    },
+    {
+      "order": 18,
+      "x": -78,
+      "z": 215,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 35
+    },
+    {
+      "order": 19,
+      "x": -90,
+      "z": 132,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 54
+    },
+    {
+      "order": 20,
+      "x": -80,
+      "z": 115,
+      "checkpoint_id": "",
+      "is_finish_line": false,
+      "max_speed_kph": 38
+    },
+    {
+      "order": 21,
+      "x": -95,
+      "z": 18,
+      "checkpoint_id": "uhuru-park",
+      "is_finish_line": false,
+      "max_speed_kph": 56
+    },
+    {
+      "order": 22,
+      "x": -95,
+      "z": -14,
+      "checkpoint_id": "",
+      "is_finish_line": true,
+      "max_speed_kph": 62
+    }
+  ],
+  "streets": [
+    {
+      "id": "uhuru-hwy",
+      "name": "Uhuru Highway (A104)",
+      "swahili_tag": "Barabara Kuu ya Uhuru",
+      "axis": "ns",
+      "coord": -95,
+      "start": -240,
+      "end": 265,
+      "width": 26,
+      "has_median": true,
+      "speed_limit_kph": 80,
+      "description": "Primary arterial spine separating Uhuru Park from Nairobi CBD under the Expressway."
+    },
+    {
+      "id": "moi-ave",
+      "name": "Moi Avenue",
+      "swahili_tag": "Barabara ya Moi",
+      "axis": "ns",
+      "coord": 55,
+      "start": -225,
+      "end": 165,
+      "width": 20,
+      "has_median": false,
+      "speed_limit_kph": 50,
+      "description": "Historic CBD commercial boulevard linking Globe Roundabout, Archives, and Nairobi Railway Station."
+    },
+    {
+      "id": "tom-mboya",
+      "name": "Tom Mboya Street",
+      "swahili_tag": "Mtaa wa Tom Mboya",
+      "axis": "ns",
+      "coord": 135,
+      "start": -205,
+      "end": 155,
+      "width": 18,
+      "has_median": false,
+      "speed_limit_kph": 45,
+      "description": "Bustling eastern CBD matatu corridor passing Odeon, Fire Station, and Afya Centre."
+    },
+    {
+      "id": "university-way",
+      "name": "University Way",
+      "swahili_tag": "Njia ya Chuo Kikuu",
+      "axis": "ew",
+      "coord": -180,
+      "start": -175,
+      "end": 165,
+      "width": 20,
+      "has_median": true,
+      "speed_limit_kph": 50,
+      "description": "Northern CBD avenue connecting Central Park, University of Nairobi, and Globe Cinema Roundabout."
+    },
+    {
+      "id": "kenyatta-ave",
+      "name": "Kenyatta Avenue",
+      "swahili_tag": "Barabara ya Kenyatta",
+      "axis": "ew",
+      "coord": -45,
+      "start": -185,
+      "end": 170,
+      "width": 24,
+      "has_median": true,
+      "speed_limit_kph": 60,
+      "description": "Grand palm-lined civic boulevard cutting straight from Uhuru Highway to Moi Avenue."
+    },
+    {
+      "id": "city-hall-way",
+      "name": "City Hall Way",
+      "swahili_tag": "Njia ya Ukumbi wa Jiji",
+      "axis": "ew",
+      "coord": 35,
+      "start": -95,
+      "end": 135,
+      "width": 18,
+      "has_median": false,
+      "speed_limit_kph": 45,
+      "description": "Civic square corridor framing KICC, Supreme Court, City Hall, and Parliament Buildings."
+    },
+    {
+      "id": "haile-selassie",
+      "name": "Haile Selassie Avenue",
+      "swahili_tag": "Barabara ya Haile Selassie",
+      "axis": "ew",
+      "coord": 115,
+      "start": -175,
+      "end": 185,
+      "width": 22,
+      "has_median": true,
+      "speed_limit_kph": 55,
+      "description": "Southern CBD artery passing Times Tower, Central Bank, Railways Station, and Muthurwa."
+    },
+    {
+      "id": "mombasa-langata",
+      "name": "Mombasa / Lang'ata Road",
+      "swahili_tag": "Barabara ya Mombasa",
+      "axis": "ew",
+      "coord": 220,
+      "start": -225,
+      "end": 215,
+      "width": 26,
+      "has_median": true,
+      "speed_limit_kph": 80,
+      "description": "Southern highway corridor curving past Nyayo National Stadium toward JKIA and Wilson Airport."
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "kicc",
+      "name": "KICC (Kenyatta Int. Convention Centre)",
+      "short_name": "KICC Tower",
+      "district": "City Square",
+      "street": "City Hall Way / Harambee Ave",
+      "x": -18,
+      "z": 10,
+      "waypoint_x": -18,
+      "waypoint_z": 35,
+      "collider_half_w": 16,
+      "collider_half_d": 16,
+      "height": 76,
+      "color": "#c26d47",
+      "summary": "28-story terracotta cylindrical tower & conical amphitheater—Nairobi’s most recognizable skyline anchor.",
+      "wayfinding_tip": "Turn off Uhuru Highway onto Kenyatta Ave or City Hall Way; the terracotta cylinder is visible from anywhere in CBD.",
+      "lat_e6": -1288600,
+      "lng_e6": 36823300
+    },
+    {
+      "id": "times-tower",
+      "name": "Times Tower (KRA Headquarters)",
+      "short_name": "Times Tower",
+      "district": "Southern CBD",
+      "street": "Haile Selassie Avenue",
+      "x": -22,
+      "z": 80,
+      "waypoint_x": -22,
+      "waypoint_z": 110,
+      "collider_half_w": 14,
+      "collider_half_d": 14,
+      "height": 92,
+      "color": "#38bdf8",
+      "summary": "Stepped glass-and-granite skyscraper rising 140m above Haile Selassie Avenue.",
+      "wayfinding_tip": "Head south on Uhuru Highway to Haile Selassie Roundabout, then turn east toward Moi Avenue.",
+      "lat_e6": -1290400,
+      "lng_e6": 36824200
+    },
+    {
+      "id": "parliament",
+      "name": "Parliament Buildings & Clock Tower",
+      "short_name": "Parliament",
+      "district": "Parliament Road",
+      "street": "City Hall Way / Parliament Rd",
+      "x": -58,
+      "z": 10,
+      "waypoint_x": -58,
+      "waypoint_z": 35,
+      "collider_half_w": 14,
+      "collider_half_d": 14,
+      "height": 44,
+      "color": "#e7dec8",
+      "summary": "Kenya’s legislative complex featuring the illuminated stone Clock Tower and copper-green roof.",
+      "wayfinding_tip": "Located directly between Uhuru Highway and KICC along City Hall Way.",
+      "lat_e6": -1289600,
+      "lng_e6": 36819900
+    },
+    {
+      "id": "uhuru-park",
+      "name": "Uhuru Park & Nyayo Monument",
+      "short_name": "Uhuru Park",
+      "district": "West CBD Edge",
+      "street": "Uhuru Highway / Kenyatta Ave",
+      "x": -146,
+      "z": 18,
+      "waypoint_x": -102,
+      "waypoint_z": 18,
+      "collider_half_w": 6,
+      "collider_half_d": 6,
+      "height": 28,
+      "color": "#10b981",
+      "summary": "Iconic recreational park with boating lake, jacaranda groves, and the central marble obelisk.",
+      "wayfinding_tip": "Borders the entire western side of Uhuru Highway between Kenyatta Ave and Haile Selassie.",
+      "lat_e6": -1290100,
+      "lng_e6": 36815900
+    },
+    {
+      "id": "nyayo-stadium",
+      "name": "Nyayo National Stadium",
+      "short_name": "Nyayo Stadium",
+      "district": "Bunyala / Mombasa Rd",
+      "street": "Uhuru Hwy / Lang'ata Rd",
+      "x": -158,
+      "z": 256,
+      "waypoint_x": -95,
+      "waypoint_z": 220,
+      "collider_half_w": 32,
+      "collider_half_d": 22,
+      "height": 22,
+      "color": "#ef4444",
+      "summary": "30,000-seat national sports arena anchoring the southern gateway where Uhuru Hwy meets Mombasa Road.",
+      "wayfinding_tip": "Take Uhuru Highway straight south beneath the Nairobi Expressway to the Bunyala / Nyayo Roundabout.",
+      "lat_e6": -1304100,
+      "lng_e6": 36824400
+    },
+    {
+      "id": "archives",
+      "name": "Kenya National Archives",
+      "short_name": "National Archives",
+      "district": "Downtown CBD",
+      "street": "Moi Avenue",
+      "x": 82,
+      "z": -12,
+      "waypoint_x": 55,
+      "waypoint_z": -12,
+      "collider_half_w": 13,
+      "collider_half_d": 15,
+      "height": 22,
+      "color": "#f59e0b",
+      "summary": "Famous downtown rendezvous point on Moi Avenue opposite Hilton Hotel, facing Tom Mboya Street.",
+      "wayfinding_tip": "Drive east along Kenyatta Avenue to Moi Avenue and turn right (south).",
+      "lat_e6": -1284900,
+      "lng_e6": 36826100
+    },
+    {
+      "id": "railway-station",
+      "name": "Nairobi Railway Station",
+      "short_name": "Railways Station",
+      "district": "Railways",
+      "street": "Moi Ave / Haile Selassie",
+      "x": 68,
+      "z": 156,
+      "waypoint_x": 55,
+      "waypoint_z": 122,
+      "collider_half_w": 20,
+      "collider_half_d": 14,
+      "height": 18,
+      "color": "#b91c1c",
+      "summary": "1899 red-roofed colonial rail terminus at the southern end of Moi Avenue.",
+      "wayfinding_tip": "Follow Moi Avenue south to the Haile Selassie Roundabout.",
+      "lat_e6": -1290900,
+      "lng_e6": 36828600
+    },
+    {
+      "id": "afya-centre",
+      "name": "Afya Centre",
+      "short_name": "Afya Centre",
+      "district": "Eastern CBD",
+      "street": "Tom Mboya St / Haile Selassie",
+      "x": 162,
+      "z": 86,
+      "waypoint_x": 135,
+      "waypoint_z": 86,
+      "collider_half_w": 13,
+      "collider_half_d": 13,
+      "height": 54,
+      "color": "#16a34a",
+      "summary": "Distinctive green-and-gold cylindrical tower marking the major eastern matatu terminus.",
+      "wayfinding_tip": "Head east on Haile Selassie Ave past Moi Avenue to reach Tom Mboya Street.",
+      "lat_e6": -1288900,
+      "lng_e6": 36829500
+    },
+    {
+      "id": "jamia-mosque",
+      "name": "Jamia Mosque",
+      "short_name": "Jamia Mosque",
+      "district": "Central CBD",
+      "street": "Banda St / Kenyatta Ave",
+      "x": 14,
+      "z": -95,
+      "waypoint_x": 14,
+      "waypoint_z": -50,
+      "collider_half_w": 16,
+      "collider_half_d": 14,
+      "height": 30,
+      "color": "#e2e8f0",
+      "summary": "Historic white-marble mosque with silver domes and twin minarets just north of Kenyatta Avenue.",
+      "wayfinding_tip": "One block north of Kenyatta Avenue between Uhuru Highway and Moi Avenue.",
+      "lat_e6": -1283600,
+      "lng_e6": 36821100
+    },
+    {
+      "id": "uon-towers",
+      "name": "University of Nairobi Towers",
+      "short_name": "UoN Towers",
+      "district": "University Way",
+      "street": "University Way / Harry Thuku",
+      "x": -28,
+      "z": -215,
+      "waypoint_x": -28,
+      "waypoint_z": -180,
+      "collider_half_w": 16,
+      "collider_half_d": 14,
+      "height": 62,
+      "color": "#64748b",
+      "summary": "Modern high-rise academic tower overlooking Central Park and University Way.",
+      "wayfinding_tip": "Turn east off Uhuru Highway onto University Way toward Globe Roundabout.",
+      "lat_e6": -1279700,
+      "lng_e6": 36817100
+    }
+  ],
+  "roundabouts": [
+    {
+      "id": "rb-kenyatta",
+      "name": "Kenyatta Ave Roundabout",
+      "x": -95,
+      "z": -45,
+      "outer_radius": 21,
+      "island_radius": 8.5
+    },
+    {
+      "id": "rb-haile",
+      "name": "Haile Selassie Roundabout",
+      "x": -95,
+      "z": 115,
+      "outer_radius": 20,
+      "island_radius": 8
+    },
+    {
+      "id": "rb-nyayo",
+      "name": "Nyayo Stadium (Bunyala) Roundabout",
+      "x": -95,
+      "z": 220,
+      "outer_radius": 23,
+      "island_radius": 9.5
+    },
+    {
+      "id": "rb-globe",
+      "name": "Globe Cinema / Univ. Way Roundabout",
+      "x": 55,
+      "z": -180,
+      "outer_radius": 18,
+      "island_radius": 7
+    },
+    {
+      "id": "rb-railways",
+      "name": "Railways Roundabout",
+      "x": 55,
+      "z": 115,
+      "outer_radius": 18,
+      "island_radius": 7
+    }
+  ],
+  "city_blocks": [
+    {
+      "id": "blk-teleposta",
+      "label": "Teleposta Towers",
+      "x": -55,
+      "z": -95,
+      "half_w": 16,
+      "half_d": 16,
+      "height": 68
+    },
+    {
+      "id": "blk-nation",
+      "label": "Nation Centre",
+      "x": -18,
+      "z": -135,
+      "half_w": 16,
+      "half_d": 15,
+      "height": 52
+    },
+    {
+      "id": "blk-hazina",
+      "label": "Hazina Towers",
+      "x": 18,
+      "z": -140,
+      "half_w": 14,
+      "half_d": 14,
+      "height": 48
+    },
+    {
+      "id": "blk-jamia",
+      "label": "Jamia Mosque",
+      "x": 14,
+      "z": -95,
+      "half_w": 16,
+      "half_d": 14,
+      "height": 28
+    },
+    {
+      "id": "blk-serena",
+      "label": "Nairobi Serena",
+      "x": -148,
+      "z": -102,
+      "half_w": 18,
+      "half_d": 16,
+      "height": 24
+    },
+    {
+      "id": "blk-khoja",
+      "label": "Khoja Mosque",
+      "x": 95,
+      "z": -145,
+      "half_w": 15,
+      "half_d": 15,
+      "height": 26
+    },
+    {
+      "id": "blk-odeon",
+      "label": "Odeon Corner",
+      "x": 95,
+      "z": -95,
+      "half_w": 16,
+      "half_d": 16,
+      "height": 34
+    },
+    {
+      "id": "blk-parliament",
+      "label": "Parliament",
+      "x": -58,
+      "z": 10,
+      "half_w": 14,
+      "half_d": 14,
+      "height": 40
+    },
+    {
+      "id": "blk-kicc",
+      "label": "KICC",
+      "x": -18,
+      "z": 10,
+      "half_w": 16,
+      "half_d": 16,
+      "height": 74
+    },
+    {
+      "id": "blk-cityhall",
+      "label": "City Hall",
+      "x": 18,
+      "z": 5,
+      "half_w": 13,
+      "half_d": 13,
+      "height": 26
+    },
+    {
+      "id": "blk-archives",
+      "label": "National Archives",
+      "x": 88,
+      "z": -12,
+      "half_w": 13,
+      "half_d": 15,
+      "height": 24
+    },
+    {
+      "id": "blk-hilton",
+      "label": "Hilton Plaza",
+      "x": 100,
+      "z": 15,
+      "half_w": 14,
+      "half_d": 12,
+      "height": 38
+    },
+    {
+      "id": "blk-nyayohouse",
+      "label": "Nyayo House",
+      "x": -62,
+      "z": 75,
+      "half_w": 14,
+      "half_d": 14,
+      "height": 58
+    },
+    {
+      "id": "blk-times",
+      "label": "Times Tower",
+      "x": -22,
+      "z": 80,
+      "half_w": 14,
+      "half_d": 14,
+      "height": 90
+    },
+    {
+      "id": "blk-cbk",
+      "label": "Central Bank",
+      "x": 18,
+      "z": 78,
+      "half_w": 15,
+      "half_d": 15,
+      "height": 42
+    },
+    {
+      "id": "blk-cooperative",
+      "label": "Co-op House",
+      "x": 95,
+      "z": 78,
+      "half_w": 15,
+      "half_d": 15,
+      "height": 50
+    },
+    {
+      "id": "blk-afya",
+      "label": "Afya Centre",
+      "x": 165,
+      "z": 86,
+      "half_w": 13,
+      "half_d": 13,
+      "height": 54
+    },
+    {
+      "id": "blk-uon",
+      "label": "UoN Towers",
+      "x": -28,
+      "z": -215,
+      "half_w": 16,
+      "half_d": 14,
+      "height": 60
+    },
+    {
+      "id": "blk-railways",
+      "label": "Railway Station",
+      "x": 68,
+      "z": 158,
+      "half_w": 20,
+      "half_d": 14,
+      "height": 18
+    },
+    {
+      "id": "blk-nyayo-stadium",
+      "label": "Nyayo Stadium",
+      "x": -158,
+      "z": 256,
+      "half_w": 32,
+      "half_d": 22,
+      "height": 22
+    }
+  ],
+  "expressway_piers": [
+    {
+      "id": "pier--220",
+      "x": -122,
+      "z": -220,
+      "half_w": 2.2,
+      "half_d": 2.2,
+      "height": 8.5
+    },
+    {
+      "id": "pier--130",
+      "x": -122,
+      "z": -130,
+      "half_w": 2.2,
+      "half_d": 2.2,
+      "height": 8.5
+    },
+    {
+      "id": "pier--85",
+      "x": -122,
+      "z": -85,
+      "half_w": 2.2,
+      "half_d": 2.2,
+      "height": 8.5
+    },
+    {
+      "id": "pier-5",
+      "x": -122,
+      "z": 5,
+      "half_w": 2.2,
+      "half_d": 2.2,
+      "height": 8.5
+    },
+    {
+      "id": "pier-50",
+      "x": -122,
+      "z": 50,
+      "half_w": 2.2,
+      "half_d": 2.2,
+      "height": 8.5
+    },
+    {
+      "id": "pier-95",
+      "x": -122,
+      "z": 95,
+      "half_w": 2.2,
+      "half_d": 2.2,
+      "height": 8.5
+    },
+    {
+      "id": "pier-140",
+      "x": -122,
+      "z": 140,
+      "half_w": 2.2,
+      "half_d": 2.2,
+      "height": 8.5
+    },
+    {
+      "id": "pier-185",
+      "x": -122,
+      "z": 185,
+      "half_w": 2.2,
+      "half_d": 2.2,
+      "height": 8.5
+    }
+  ]
+}
