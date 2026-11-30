@@ -31,10 +31,13 @@ var _drift_total: int = 0
 var _last_nitro: float = 1.0
 var _popup_tween: Tween
 var _performance_visible: bool = false
+var _tach: ProgressBar
+var _tach_fill: StyleBoxFlat
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_skin()
 	results_panel.visible = false
 	countdown_label.text = ""
 	drift_panel.modulate.a = 0.0
@@ -45,6 +48,48 @@ func _ready() -> void:
 	speed_label.gui_input.connect(_on_speed_tapped)
 	_performance_visible = SettingsManager.show_performance_overlay()
 	performance_label.visible = _performance_visible
+
+
+## Gate 2.5 HUD skin: one shared theme, a real tachometer strip under the speed
+## readout and a colour shift as the engine approaches the limiter. All existing
+## unique names, sizes and touch targets are preserved.
+func _skin() -> void:
+	for child: Node in get_children():
+		if child is Control:
+			(child as Control).theme = null
+			UiTheme.apply(child as Control)
+	speed_label.add_theme_font_size_override("font_size", 64)
+	speed_label.add_theme_font_override("font", UiTheme.heading_font(1, 700))
+	gear_label.add_theme_font_override("font", UiTheme.heading_font(2, 700))
+	lap_label.add_theme_font_override("font", UiTheme.heading_font(3, 600))
+	time_label.add_theme_font_override("font", UiTheme.heading_font(2, 600))
+	var speed_block := speed_label.get_parent() as HBoxContainer
+	if speed_block != null:
+		var wrap := VBoxContainer.new()
+		wrap.name = "TachWrap"
+		wrap.add_theme_constant_override("separation", 2)
+		_tach = ProgressBar.new()
+		_tach.name = "TachBar"
+		_tach.custom_minimum_size = Vector2(150, 7)
+		_tach.max_value = 1.0
+		_tach.step = 0.001
+		_tach.show_percentage = false
+		var background := StyleBoxFlat.new()
+		background.bg_color = Color(1, 1, 1, 0.09)
+		background.corner_radius_top_left = 4
+		background.corner_radius_top_right = 4
+		background.corner_radius_bottom_left = 4
+		background.corner_radius_bottom_right = 4
+		_tach_fill = StyleBoxFlat.new()
+		_tach_fill.bg_color = UiTheme.ACCENT
+		_tach_fill.corner_radius_top_left = 4
+		_tach_fill.corner_radius_top_right = 4
+		_tach_fill.corner_radius_bottom_left = 4
+		_tach_fill.corner_radius_bottom_right = 4
+		_tach.add_theme_stylebox_override("background", background)
+		_tach.add_theme_stylebox_override("fill", _tach_fill)
+		wrap.add_child(_tach)
+		speed_block.add_child(wrap)
 
 
 func bind(car: ArcadeVehicleController, race: RaceManager) -> void:
@@ -106,6 +151,12 @@ func _on_speed_tapped(event: InputEvent) -> void:
 func _on_telemetry(telemetry: Dictionary) -> void:
 	speed_label.text = "%d" % int(round(float(telemetry.get("speed_kmh", 0.0))))
 	gear_label.text = str(telemetry.get("gear", "N"))
+	if _tach != null:
+		var rpm := float(telemetry.get("rpm", 900.0))
+		var ratio := clampf((rpm - 800.0) / 6800.0, 0.0, 1.0)
+		_tach.value = ratio
+		if _tach_fill != null:
+			_tach_fill.bg_color = UiTheme.ACCENT.lerp(Color(1.0, 0.18, 0.12), smoothstep(0.72, 1.0, ratio))
 	var charge := float(telemetry.get("nitro_charge", 0.0))
 	nitro_bar.value = charge * 100.0
 	nitro_ready_label.visible = charge >= 0.999

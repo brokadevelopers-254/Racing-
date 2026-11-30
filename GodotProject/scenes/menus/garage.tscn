@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/menus/garage.gd" id="1_garage"]
+[ext_resource type="Script" path="res://scripts/ui/vehicle_stage.gd" id="2_stage"]
 
 [node name="Garage" type="Control"]
 layout_mode = 3
@@ -18,54 +19,179 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.06, 0.07, 0.09, 1)
+color = Color(0.023, 0.027, 0.035, 1)
 
-[node name="Margin" type="MarginContainer" parent="."]
+[node name="Stage" type="SubViewportContainer" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = 300.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 64
-theme_override_constants/margin_top = 48
-theme_override_constants/margin_right = 64
-theme_override_constants/margin_bottom = 40
+script = ExtResource("2_stage")
+auto_spin = true
+spin_speed = 0.28
+camera_orbit = false
 
-[node name="Column" type="VBoxContainer" parent="Margin"]
+[node name="LeftShade" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_right = 520.0
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.024, 0.03, 0.92)
+
+[node name="Panel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_left = 34.0
+offset_top = 30.0
+offset_right = 486.0
+offset_bottom = -30.0
+grow_vertical = 2
+
+[node name="Column" type="VBoxContainer" parent="Panel"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 10
 
-[node name="Header" type="Label" parent="Margin/Column"]
+[node name="Kicker" type="Label" parent="Panel/Column"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 44
-text = "GARAGE"
+theme_override_colors/font_color = Color(1, 0.55, 0.2, 1)
+theme_override_font_sizes/font_size = 15
+text = "SHOWROOM"
 
-[node name="VehicleList" type="VBoxContainer" parent="Margin/Column"]
+[node name="NameLabel" type="Label" parent="Panel/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 38
+text = "Safari Rally GT"
+autowrap_mode = 2
+
+[node name="MetaLabel" type="Label" parent="Panel/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.75, 0.82, 1)
+theme_override_font_sizes/font_size = 16
+text = "RALLY SPEC · KDR 254N"
+
+[node name="DescriptionLabel" type="Label" parent="Panel/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.8, 0.85, 1)
+theme_override_font_sizes/font_size = 15
+text = "Loading vehicle data..."
+autowrap_mode = 2
+
+[node name="Divider" type="ColorRect" parent="Panel/Column"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+color = Color(1, 1, 1, 0.12)
+
+[node name="StatsCaption" type="Label" parent="Panel/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.67, 0.74, 1)
+theme_override_font_sizes/font_size = 13
+text = "PERFORMANCE  ·  from vehicle_configs.json"
+
+[node name="StatsBox" type="VBoxContainer" parent="Panel/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PaintCaption" type="Label" parent="Panel/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.67, 0.74, 1)
+theme_override_font_sizes/font_size = 13
+text = "PAINT"
+
+[node name="PaintBox" type="HBoxContainer" parent="Panel/Column"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="DetailLabel" type="Label" parent="Margin/Column"]
-unique_name_in_owner = true
+[node name="Spacer" type="Control" parent="Panel/Column"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_colors/font_color = Color(0.74, 0.78, 0.84, 1)
-theme_override_font_sizes/font_size = 18
-text = "Loading vehicle data..."
 
-[node name="Actions" type="HBoxContainer" parent="Margin/Column"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="RaceButton" type="Button" parent="Margin/Column/Actions"]
+[node name="RaceButton" type="Button" parent="Panel/Column"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(220, 56)
+custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 text = "RACE THIS CAR"
 
-[node name="BackButton" type="Button" parent="Margin/Column/Actions"]
+[node name="BackButton" type="Button" parent="Panel/Column"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(160, 56)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
-text = "BACK"
+text = "BACK TO MENU"
+
+[node name="NavCluster" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -330.0
+offset_top = 34.0
+offset_right = -36.0
+offset_bottom = 92.0
+grow_horizontal = 0
+theme_override_constants/separation = 12
+alignment = 2
+
+[node name="PrevButton" type="Button" parent="NavCluster"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(74, 58)
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+text = "‹"
+
+[node name="NextButton" type="Button" parent="NavCluster"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(74, 58)
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+text = "›"
+
+[node name="PaintNameLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -420.0
+offset_top = -84.0
+offset_right = -36.0
+offset_bottom = -52.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.85, 0.87, 0.9, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 17
+text = "Factory Inferno"
+horizontal_alignment = 2
+
+[node name="HintLabel" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -260.0
+offset_top = -48.0
+offset_right = 260.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.55, 0.6, 0.67, 0.9)
+theme_override_font_sizes/font_size = 14
+text = "DRAG THE CAR TO ORBIT"
+horizontal_alignment = 1

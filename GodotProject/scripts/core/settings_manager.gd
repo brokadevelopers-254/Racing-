@@ -9,7 +9,15 @@ const RANGES: Dictionary = {
 	"accel_sensitivity": Vector2(0.5, 1.8),
 	"brake_sensitivity": Vector2(0.5, 1.8),
 	"control_opacity": Vector2(0.25, 1.0),
+	"master_volume": Vector2(0.0, 1.0),
+	"music_volume": Vector2(0.0, 1.0),
+	"vehicle_volume": Vector2(0.0, 1.0),
+	"effects_volume": Vector2(0.0, 1.0),
+	"ambience_volume": Vector2(0.0, 1.0),
+	"ui_volume": Vector2(0.0, 1.0),
 }
+
+const GRAPHICS_QUALITIES: Array[String] = ["low", "medium", "high"]
 
 var _values: Dictionary = {}
 
@@ -55,6 +63,39 @@ func show_performance_overlay() -> bool:
 
 func tilt_steering() -> bool:
 	return bool(_values.get("tilt_steering", false))
+
+
+func graphics_quality() -> String:
+	var quality := str(_values.get("graphics_quality", "high"))
+	return quality if GRAPHICS_QUALITIES.has(quality) else "high"
+
+
+func set_graphics_quality(quality: String) -> void:
+	if not GRAPHICS_QUALITIES.has(quality):
+		push_warning("Unknown graphics quality: %s" % quality)
+		return
+	set_value("graphics_quality", quality)
+
+
+## Showroom paint choice per vehicle. Index 0 is the factory paint baked into the
+## config; higher indices come from the palette in data/vehicle_art.json.
+func paint_index(vehicle_id: String) -> int:
+	var paints: Dictionary = _values.get("vehicle_paints", {})
+	return int(paints.get(vehicle_id, 0))
+
+
+func set_paint_index(vehicle_id: String, index: int) -> void:
+	var paints: Dictionary = {}
+	var stored: Variant = _values.get("vehicle_paints", {})
+	if stored is Dictionary:
+		for key: Variant in (stored as Dictionary).keys():
+			paints[str(key)] = int((stored as Dictionary)[key])
+	paints[vehicle_id] = clampi(index, 0, 7)
+	set_value("vehicle_paints", paints)
+
+
+func audio_volume(key: String) -> float:
+	return float(_values.get(key, 0.8))
 
 
 func selected_vehicle() -> String:

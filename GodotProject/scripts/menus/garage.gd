@@ -1,46 +1,194 @@
 extends Control
 
-## Garage: lists the three preserved fictional cars from the generated vehicle
-## data and remembers the selection. Presentation stub for Gate 5.
+## Gate 2.5 garage showroom.
+##
+## Replaces the Gate 1/2 text-button list with a real 3D stage: the selected car
+## is the same GLB the race spawns, lit by a studio rig on a turntable. Statistics
+## are derived from vehicle_configs.json (never invented), the paint palette and
+## catalogue copy come from vehicle_art.json, and the selection plus paint are
+## persisted through SettingsManager, so the race scene spawns exactly what the
+## player just built.
+##
+## Accessibility: every control keeps a >= 44 px touch target, the layout is a
+## single scrolling-safe left column plus a large stage, and the whole screen
+## works at any landscape aspect ratio because the stage is anchored while the
+## panel keeps a fixed readable width.
 
-@onready var vehicle_list: VBoxContainer = %VehicleList
-@onready var detail_label: Label = %DetailLabel
+const STAGE_FALLBACKS := {
+	"rally": ["RALLY SPEC", "Twin-turbo AWD coupe."],
+	"nganya": ["MATATU CLASS", "Route 111 matatu."],
+	"safari": ["V8 CRUISER", "Armoured V8 cruiser."],
+}
+
+@onready var stage: VehicleStage = %Stage
+@onready var name_label: Label = %NameLabel
+@onready var meta_label: Label = %MetaLabel
+@onready var description_label: Label = %DescriptionLabel
+@onready var stats_box: VBoxContainer = %StatsBox
+@onready var paint_box: HBoxContainer = %PaintBox
+@onready var paint_name_label: Label = %PaintNameLabel
 @onready var race_button: Button = %RaceButton
 @onready var back_button: Button = %BackButton
+@onready var prev_button: Button = %PrevButton
+@onready var next_button: Button = %NextButton
 
 var _loader := TrackDataLoader.new()
-var _selected: String = "rally"
+var _index: int = 0
+var _paint_index: int = 0
+
+var _max_speed := 1.0
+var _max_accel := 1.0
+var _max_handling := 1.0
+var _max_grip := 1.0
+var _max_nitro := 1.0
 
 
 func _ready() -> void:
-	_selected = SettingsManager.selected_vehicle()
+	UiTheme.apply(self)
+	get_tree().paused = false
 	back_button.pressed.connect(GameManager.return_to_menu)
-	race_button.pressed.connect(GameManager.start_race)
-	if not _loader.load_all():
-		detail_label.text = "Vehicle data failed validation. Check the generated data files."
+	race_button.pressed.connect(_start_race)
+	prev_button.pressed.connect(_step.bind(-1))
+	next_button.pressed.connect(_step.bind(1))
+	if not _loader.load_all() or _loader.vehicles.is_empty():
+		name_label.text = "VEHICLE DATA MISSING"
+		description_label.text = "Generated vehicle data failed validation. Check data/vehicle_configs.json."
+		race_button.disabled = true
 		return
+	_compute_scales()
+	_index = _index_of(SettingsManager.selected_vehicle())
+	_paint_index = SettingsManager.paint_index(str(_loader.vehicles[_index].id))
+	_refresh()
+	AudioManager.start_music("res://assets/audio/music/menu_bed.ogg", -20.0)
+
+
+func _compute_scales() -> void:
 	for config: VehicleConfig in _loader.vehicles:
-		var button := Button.new()
-		button.text = config.display_name
-		button.custom_minimum_size = Vector2(0, 52)
-		button.pressed.connect(_select.bind(str(config.id)))
-		vehicle_list.add_child(button)
-	_update_detail()
+		_max_speed = maxf(_max_speed, config.max_speed_kph())
+		_max_accel = maxf(_max_accel, _acceleration(config))
+		_max_handling = maxf(_max_handling, config.max_steer_rate_rad)
+		_max_grip = maxf(_max_grip, config.lateral_grip)
+		_max_nitro = maxf(_max_nitro, config.nitro_multiplier)
 
 
-func _select(vehicle_id: String) -> void:
-	_selected = vehicle_id
-	SettingsManager.set_selected_vehicle(vehicle_id)
-	_update_detail()
+func _acceleration(config: VehicleConfig) -> float:
+	return config.engine_force_n / maxf(config.mass_kg, 1.0)
 
 
-func _update_detail() -> void:
-	var config := _loader.find_vehicle(_selected)
-	detail_label.text = "\n".join([
-		"%s — %s" % [config.display_name, config.plate],
-		config.subtitle,
-		"Mass %.0f kg · %.0f km/h · steering %.2f rad/s" % [
-			config.mass_kg, config.max_speed_kph(), config.max_steer_rate_rad,
-		],
-		"Tuning values are generated starting points, not final handling.",
-	])
+func _index_of(vehicle_id: String) -> int:
+	for index in _loader.vehicles.size():
+		if str(_loader.vehicles[index].id) == vehicle_id:
+			return index
+	return 0
+
+
+func _step(direction: int) -> void:
+	if _loader.vehicles.is_empty():
+		return
+	_index = wrapi(_index + direction, 0, _loader.vehicles.size())
+	_paint_index = SettingsManager.paint_index(str(_loader.vehicles[_index].id))
+	AudioManager.play_ui("click")
+	_refresh()
+
+
+func _refresh() -> void:
+	var config: VehicleConfig = _loader.vehicles[_index]
+	var art := VehicleArt.entry(str(config.id))
+	var class_label := str(art.get("class_label", STAGE_FALLBACKS.get(str(config.id), ["STREET", ""])[0]))
+	name_label.text = config.display_name
+	meta_label.text = "%s   ·   %s" % [class_label, config.plate]
+	description_label.text = str(art.get("description", config.subtitle))
+	stage.show_vehicle(config, VehicleArt.paint_color(str(config.id), _paint_index))
+	_rebuild_stats(config)
+	_rebuild_paints(config)
+	paint_name_label.text = VehicleArt.paint_name(str(config.id), _paint_index)
+	if paint_name_label.text.is_empty():
+		paint_name_label.text = "Factory paint"
+
+
+func _rebuild_stats(config: VehicleConfig) -> void:
+	for child: Node in stats_box.get_children():
+		child.queue_free()
+	stats_box.add_child(UiTheme.make_stat_row("Top speed", config.max_speed_kph() / _max_speed))
+	stats_box.add_child(UiTheme.make_stat_row("Acceleration", _acceleration(config) / _max_accel))
+	stats_box.add_child(UiTheme.make_stat_row("Handling", config.max_steer_rate_rad / _max_handling))
+	stats_box.add_child(UiTheme.make_stat_row("Grip", config.lateral_grip / _max_grip))
+	stats_box.add_child(UiTheme.make_stat_row("Nitro", config.nitro_multiplier / _max_nitro,
+		UiTheme.COOL))
+
+
+func _rebuild_paints(config: VehicleConfig) -> void:
+	for child: Node in paint_box.get_children():
+		child.queue_free()
+	var paints: Array = VehicleArt.entry(str(config.id)).get("paints", [])
+	if paints.is_empty():
+		return
+	for index in paints.size():
+		var paint: Dictionary = paints[index]
+		var swatch := Button.new()
+		swatch.custom_minimum_size = Vector2(48, 48)
+		swatch.tooltip_text = str(paint.get("name", "Paint %d" % index))
+		swatch.focus_mode = Control.FOCUS_ALL
+		var color := Color.html(str(paint.get("hex", "#ffffff")))
+		for state: String in ["normal", "hover", "pressed", "focus"]:
+			var style := StyleBoxFlat.new()
+			style.bg_color = color
+			style.corner_radius_top_left = 8
+			style.corner_radius_top_right = 8
+			style.corner_radius_bottom_left = 8
+			style.corner_radius_bottom_right = 8
+			style.border_width_left = 2
+			style.border_width_top = 2
+			style.border_width_right = 2
+			style.border_width_bottom = 2
+			var border := Color(1, 1, 1, 0.75) if index == _paint_index else Color(0, 0, 0, 0.35)
+			if state == "hover":
+				border = Color(1, 1, 1, 0.9)
+			style.border_color = border
+			swatch.add_theme_stylebox_override(state, style)
+		swatch.pressed.connect(_choose_paint.bind(index))
+		paint_box.add_child(swatch)
+
+
+func _choose_paint(index: int) -> void:
+	var config: VehicleConfig = _loader.vehicles[_index]
+	_paint_index = index
+	SettingsManager.set_paint_index(str(config.id), index)
+	stage.set_paint(VehicleArt.paint_color(str(config.id), index))
+	paint_name_label.text = VehicleArt.paint_name(str(config.id), index)
+	if paint_name_label.text.is_empty():
+		paint_name_label.text = "Factory paint"
+	AudioManager.play_ui("click")
+	_rebuild_paints(config)
+
+
+func _start_race() -> void:
+	var config: VehicleConfig = _loader.vehicles[_index]
+	SettingsManager.set_selected_vehicle(str(config.id))
+	SettingsManager.set_paint_index(str(config.id), _paint_index)
+	AudioManager.play_ui("confirm")
+	GameManager.start_race()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		GameManager.return_to_menu()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_right"):
+		_step(1)
+	elif event.is_action_pressed("ui_left"):
+		_step(-1)
+
+
+## Used by the showroom regression test.
+func selection() -> Dictionary:
+	if _loader.vehicles.is_empty():
+		return {}
+	return {
+		"index": _index,
+		"vehicle_id": str(_loader.vehicles[_index].id),
+		"paint_index": _paint_index,
+		"stage": stage.stage_stats(),
+		"stat_rows": stats_box.get_child_count(),
+		"paint_swatches": paint_box.get_child_count(),
+	}

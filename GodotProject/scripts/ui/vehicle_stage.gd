@@ -1,0 +1,285 @@
+class_name VehicleStage
+extends SubViewportContainer
+
+## Reusable 3D vehicle stage used by the garage showroom and the main-menu hero
+## background. It renders a real StylizedVehicle (the same GLB art the race
+## uses, not a picture) into its own SubViewport with a studio rig:
+##
+##   * a soft three-point light setup with one shadow-casting key light,
+##   * a glossy turntable disc on a dark cyclorama floor,
+##   * a slowly orbiting camera and a continuous vehicle turntable,
+##   * drag-to-orbit and pinch-free manual zoom for touch screens.
+##
+## The stage never touches gameplay: it only builds and poses a copy of the
+## vehicle visual, so the handling model and save data stay untouched.
+
+const CAMERA_HERO := Vector3(4.4, 2.35, 6.9)
+const CAMERA_DETAIL := Vector3(3.1, 1.55, 4.4)
+const LOOK_AT := Vector3(0.0, 0.72, 0.0)
+
+@export var auto_spin: bool = true
+@export var spin_speed: float = 0.32
+@export var camera_orbit: bool = true
+
+var viewport: SubViewport
+var stage_root: Node3D
+var turntable: Node3D
+var camera: Camera3D
+var key_light: DirectionalLight3D
+var vehicle: StylizedVehicle
+
+var _yaw: float = -0.5
+var _orbit_time: float = 0.0
+var _radius: float = 8.1
+var _lift: float = 2.35
+var _drag_active: bool = false
+var _last_pointer: Vector2 = Vector2.ZERO
+var _paint: Color = Color(0, 0, 0, 0)
+var _pending_config: VehicleConfig
+
+
+func _ready() -> void:
+	stretch = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_build_viewport()
+	if _pending_config != null:
+		_apply_vehicle(_pending_config)
+
+
+func _build_viewport() -> void:
+	viewport = SubViewport.new()
+	viewport.name = "StageViewport"
+	viewport.own_world_3d = true
+	viewport.handle_input_locally = false
+	viewport.msaa_3d = Viewport.MSAA_4X if GraphicsProfile.current_quality == "high" else Viewport.MSAA_2X
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.size = Vector2i(960, 540)
+	add_child(viewport)
+
+	stage_root = Node3D.new()
+	stage_root.name = "Stage"
+	viewport.add_child(stage_root)
+
+	var world := WorldEnvironment.new()
+	world.name = "StudioEnvironment"
+	world.environment = _make_environment()
+	stage_root.add_child(world)
+
+	key_light = DirectionalLight3D.new()
+	key_light.name = "KeyLight"
+	key_light.rotation_degrees = Vector3(-52.0, -38.0, 0.0)
+	key_light.light_color = Color(1.0, 0.95, 0.88)
+	key_light.light_energy = 2.1
+	key_light.shadow_enabled = true
+	key_light.directional_shadow_max_distance = 24.0
+	stage_root.add_child(key_light)
+
+	var rim := SpotLight3D.new()
+	rim.name = "RimLight"
+	rim.position = Vector3(-4.2, 3.6, -5.4)
+	rim.light_color = Color(0.42, 0.72, 1.0)
+	rim.light_energy = 18.0
+	rim.spot_range = 16.0
+	rim.spot_angle = 42.0
+	stage_root.add_child(rim)
+
+	var fill := OmniLight3D.new()
+	fill.name = "FillLight"
+	fill.position = Vector3(4.6, 2.2, 3.2)
+	fill.light_color = Color(1.0, 0.66, 0.38)
+	fill.light_energy = 4.5
+	fill.omni_range = 14.0
+	stage_root.add_child(fill)
+
+	var floor_disc := CylinderMesh.new()
+	floor_disc.top_radius = 6.4
+	floor_disc.bottom_radius = 6.4
+	floor_disc.height = 0.16
+	floor_disc.radial_segments = 48
+	var floor_instance := MeshInstance3D.new()
+	floor_instance.name = "TurntableDisc"
+	floor_instance.mesh = floor_disc
+	var floor_material := StandardMaterial3D.new()
+	floor_material.albedo_color = Color(0.055, 0.06, 0.07)
+	floor_material.roughness = 0.22
+	floor_material.metallic = 0.5
+	floor_instance.material_override = floor_material
+	floor_instance.position = Vector3(0.0, -0.09, 0.0)
+	stage_root.add_child(floor_instance)
+
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 6.3
+	ring_mesh.outer_radius = 6.45
+	ring_mesh.rings = 64
+	ring_mesh.ring_segments = 8
+	var ring := MeshInstance3D.new()
+	ring.name = "TurntableRing"
+	ring.mesh = ring_mesh
+	var ring_material := StandardMaterial3D.new()
+	ring_material.albedo_color = Color(1.0, 0.45, 0.12)
+	ring_material.emission_enabled = true
+	ring_material.emission = Color(1.0, 0.42, 0.1)
+	ring_material.emission_energy_multiplier = 1.6
+	ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material_override = ring_material
+	ring.position = Vector3(0.0, 0.02, 0.0)
+	stage_root.add_child(ring)
+
+	# Dark cyclorama wall so the vehicle silhouette never floats in the void.
+	var backdrop := QuadMesh.new()
+	backdrop.size = Vector2(30.0, 14.0)
+	var backdrop_instance := MeshInstance3D.new()
+	backdrop_instance.name = "Cyclorama"
+	backdrop_instance.mesh = backdrop
+	var backdrop_material := StandardMaterial3D.new()
+	backdrop_material.albedo_color = Color(0.035, 0.04, 0.055)
+	backdrop_material.roughness = 1.0
+	backdrop_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	backdrop_instance.material_override = backdrop_material
+	backdrop_instance.position = Vector3(0.0, 6.0, -12.0)
+	stage_root.add_child(backdrop_instance)
+
+	turntable = Node3D.new()
+	turntable.name = "Turntable"
+	stage_root.add_child(turntable)
+
+	camera = Camera3D.new()
+	camera.name = "StageCamera"
+	camera.fov = 42.0
+	camera.near = 0.1
+	camera.far = 80.0
+	camera.position = CAMERA_HERO
+	stage_root.add_child(camera)
+	camera.look_at_from_position(CAMERA_HERO, LOOK_AT)
+
+
+func _make_environment() -> Environment:
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.02, 0.03, 0.05)
+	sky_material.sky_horizon_color = Color(0.1, 0.11, 0.13)
+	sky_material.ground_bottom_color = Color(0.015, 0.017, 0.02)
+	sky_material.ground_horizon_color = Color(0.08, 0.085, 0.1)
+	sky_material.sun_angle_max = 6.0
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.028, 0.032, 0.042)
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.42, 0.48, 0.58)
+	environment.ambient_light_energy = 0.85
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = 1.05
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.55
+	environment.glow_bloom = 0.12
+	environment.glow_hdr_threshold = 0.92
+	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.06, 0.07, 0.09)
+	environment.fog_density = 0.012
+	return environment
+
+
+## Swaps the displayed vehicle. Safe to call before the stage is in the tree.
+func show_vehicle(config: VehicleConfig, paint: Color = Color(0, 0, 0, 0)) -> void:
+	_pending_config = config
+	_paint = paint
+	if config == null:
+		_clear_vehicle()
+		return
+	if turntable == null:
+		return
+	_apply_vehicle(config)
+
+
+func _apply_vehicle(config: VehicleConfig) -> void:
+	_clear_vehicle()
+	vehicle = StylizedVehicle.new()
+	vehicle.name = "StageVehicle"
+	turntable.add_child(vehicle)
+	vehicle.build(config)
+	if _paint.a > 0.01:
+		vehicle.set_paint_color(_paint)
+	for index in 4:
+		vehicle.set_wheel_state(index, 0.0, 0.0, 0.0)
+
+
+func _clear_vehicle() -> void:
+	if vehicle != null and is_instance_valid(vehicle):
+		vehicle.queue_free()
+	vehicle = null
+
+
+func set_paint(color: Color) -> void:
+	_paint = color
+	if vehicle != null:
+		vehicle.set_paint_color(color)
+
+
+func set_camera_preset(preset: String) -> void:
+	if camera == null:
+		return
+	_radius = 5.2 if preset == "detail" else 8.1
+	_lift = 1.55 if preset == "detail" else 2.35
+	camera_orbit = true
+
+
+func orbit_by(radians: float) -> void:
+	_yaw += radians
+	if turntable != null:
+		turntable.rotation.y = _yaw
+
+
+func _process(delta: float) -> void:
+	if turntable == null or camera == null:
+		return
+	if auto_spin:
+		_yaw += spin_speed * delta
+		turntable.rotation.y = _yaw
+	if camera_orbit:
+		# Slow cinematic drift: a few degrees of parallax keeps the hero shot alive
+		# without ever losing the three-quarter view of the car.
+		_orbit_time += delta
+		var lift := _lift + sin(_orbit_time * 0.35) * 0.28
+		var angle := -0.86 + sin(_orbit_time * 0.22) * 0.16
+		camera.position = Vector3(cos(angle) * _radius, lift, sin(angle) * _radius)
+		camera.look_at(LOOK_AT)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_LEFT:
+			_drag_active = button.pressed
+			_last_pointer = button.position
+			accept_event()
+	elif event is InputEventMouseMotion and _drag_active:
+		var motion := event as InputEventMouseMotion
+		orbit_by(-(motion.position.x - _last_pointer.x) * 0.01)
+		_last_pointer = motion.position
+		accept_event()
+	elif event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		_drag_active = touch.pressed
+		_last_pointer = touch.position
+		accept_event()
+	elif event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		orbit_by(-(drag.position.x - _last_pointer.x) * 0.01)
+		_last_pointer = drag.position
+		accept_event()
+
+
+## Snapshot used by the automated stage test.
+func stage_stats() -> Dictionary:
+	return {
+		"has_vehicle": vehicle != null and vehicle.art_in_use,
+		"triangles": vehicle.visual_stats().get("triangles", 0) if vehicle != null else 0,
+		"materials": vehicle.visual_stats().get("materials", 0) if vehicle != null else 0,
+		"viewport_size": viewport.size if viewport != null else Vector2i.ZERO,
+		"lights": stage_root.get_child_count() if stage_root != null else 0,
+		"yaw": _yaw,
+	}
