@@ -16,6 +16,7 @@ extends Node
 ## Extra options:
 ##   --shots=3 --interval=30   save `out` with _0/_1/_2 suffixes every N frames
 ##   --drive                   hold accelerate for the whole capture (race scene)
+##   --steer                   steer right then left across a multi-shot capture
 ##   --look=<x,y,z>            aim the active 3D camera at a world point
 ##   --camera_pos=<x,y,z>      place the active 3D camera at a world point
 ##   --hide_hud                hide CanvasLayer nodes before capture
@@ -31,6 +32,7 @@ var _paint := -1
 var _orbit := INF
 var _camera_preset := ""
 var _drive := false
+var _steer := false
 var _hide_hud := false
 var _camera_pos := Vector3.ZERO
 var _look := Vector3.ZERO
@@ -63,9 +65,15 @@ func _ready() -> void:
 	_apply_overrides()
 	if _drive:
 		Input.action_press("accelerate")
+	if _steer:
+		# Gameplay evidence: an actual steering input, not a camera-only flyby.
+		Input.action_press("steer_right")
 	await _capture_sequence()
 	if _drive:
 		Input.action_release("accelerate")
+	if _steer:
+		Input.action_release("steer_left")
+		Input.action_release("steer_right")
 	get_tree().quit(0)
 
 
@@ -95,6 +103,8 @@ func _parse_args() -> void:
 				_camera_preset = value
 			"drive":
 				_drive = true
+			"steer":
+				_steer = true
 			"hide_hud":
 				_hide_hud = true
 			"size":
@@ -209,6 +219,16 @@ func _capture_sequence() -> void:
 	var per_shot := _frames
 	for shot in _shots:
 		for frame in per_shot:
+			if _steer:
+				# Hold right through the first half of the run, then left, so the
+				# frames show the car changing direction on the road.
+				var hold_right := shot < maxi(1, _shots / 2)
+				if hold_right:
+					Input.action_press("steer_right")
+					Input.action_release("steer_left")
+				else:
+					Input.action_press("steer_left")
+					Input.action_release("steer_right")
 			await get_tree().process_frame
 			if _warp > 1.0 and frame >= 26:
 				Engine.time_scale = 1.0

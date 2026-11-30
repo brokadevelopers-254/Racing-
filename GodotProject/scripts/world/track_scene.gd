@@ -9,6 +9,8 @@ const FALL_RECOVERY_Y := -25.0
 @onready var camera_rig: VehicleCameraRig = $CameraRig
 @onready var hud: HudController = $HUD
 @onready var race_manager: RaceManager = $RaceManager
+@onready var world_environment: WorldEnvironment = $WorldEnvironment
+@onready var sun: DirectionalLight3D = $Sun
 
 var loader := TrackDataLoader.new()
 var city := CityGenerator.new()
@@ -27,7 +29,13 @@ func _ready() -> void:
 	if GraphicsProfile != null:
 		GraphicsProfile.apply(SettingsManager.graphics_quality())
 
+	# Golden hour is the Gate 2.6 house look: warm key light, cool sky fill,
+	# readable shadows. The preset only touches light/sky, never geometry.
+	EnvironmentProfile.apply(world_environment.environment, sun, EnvironmentProfile.DEFAULT)
+
 	add_child(city)
+	city.set_quality(GraphicsProfile.prop_view_distance() if GraphicsProfile != null else 320.0,
+		GraphicsProfile.prop_shadows_enabled() if GraphicsProfile != null else true)
 	var gates := city.generate(loader.track)
 	if gates.is_empty():
 		push_error("No checkpoint gates were generated.")
