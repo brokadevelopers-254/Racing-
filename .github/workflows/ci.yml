@@ -39,6 +39,23 @@ jobs:
       - name: Validate DataTable contracts
         run: node Tools/Migration/validate_exports.mjs
 
+      - name: Regenerate Godot data and fail on drift
+        run: |
+          npx --yes tsx Tools/Migration/export_godot_track_data.ts
+          if ! git diff --quiet -- GodotProject/data; then
+            echo "::error::Generated Godot data is stale. Run npx tsx Tools/Migration/export_godot_track_data.ts and commit the result."
+            git --no-pager diff --stat -- GodotProject/data
+            exit 1
+          fi
+
+      - name: Validate Godot data contract
+        run: node Tools/Migration/validate_godot_data.mjs
+
+      - name: Check the Godot Android export preset exists
+        run: |
+          grep -q '^name="Android Debug"$' GodotProject/export_presets.cfg
+          echo "Android Debug preset present. Godot headless tests and APK export run in android-apk.yml."
+
       - name: Guard against committed secrets
         run: |
           if grep -rInE '(AKIA[0-9A-Z]{16}|-----BEGIN (RSA|OPENSSH) PRIVATE KEY-----|sk_live_[0-9a-zA-Z]{16,})' \
