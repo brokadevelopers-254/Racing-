@@ -47,13 +47,22 @@ func _material(color: Color, roughness: float = 0.9, metallic: float = 0.0) -> S
 	return material
 
 
-func _add_box(box_name: String, size: Vector3, position: Vector3, color: Color, parent: Node3D = self, rotation_y: float = 0.0) -> MeshInstance3D:
+func _add_box(
+	box_name: String,
+	size: Vector3,
+	position: Vector3,
+	color: Color,
+	parent: Node3D = self,
+	rotation_y: float = 0.0,
+	roughness: float = 0.9,
+	metallic: float = 0.0,
+) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	var instance := MeshInstance3D.new()
 	instance.name = box_name
 	instance.mesh = mesh
-	instance.material_override = _material(color)
+	instance.material_override = _material(color, roughness, metallic)
 	instance.position = position
 	instance.rotation.y = rotation_y
 	parent.add_child(instance)
@@ -103,7 +112,9 @@ func _build_streets(streets: Array) -> void:
 		var centre := (start + end) * 0.5
 		var size := Vector3(width, 0.16, length) if axis == "ns" else Vector3(length, 0.16, width)
 		var position := Vector3(coord, 0.06, centre) if axis == "ns" else Vector3(centre, 0.06, coord)
-		_add_box("Road_%s" % street.get("id", "?"), size, position, Color(0.16, 0.17, 0.19), roads)
+		# Slightly glossy tarmac picks up the sky reflection on the Mobile renderer
+		# without screen-space reflections or an extra pass.
+		_add_box("Road_%s" % street.get("id", "?"), size, position, Color(0.13, 0.14, 0.16), roads, 0.0, 0.38, 0.28)
 		if bool(street.get("has_median", false)):
 			var median_size := Vector3(0.9, 0.32, length) if axis == "ns" else Vector3(length, 0.32, 0.9)
 			var median_position := Vector3(coord, 0.18, centre) if axis == "ns" else Vector3(centre, 0.18, coord)

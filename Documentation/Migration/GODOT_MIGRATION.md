@@ -1,5 +1,9 @@
 # Godot 4 migration — Gate 1 (scaffold, data and debug APK)
 
+> Gate 2 (premium vehicle gameplay) continues on top of this foundation; see
+> [GATE2_VEHICLE](GATE2_VEHICLE.md) for the handling model, drifting, nitro,
+> camera, touch HUD, stylized cars and the device validation checklist.
+
 The shipping target for the Nairobi Racing migration is a native, Android-first
 Godot 4 game under `GodotProject/`. The Unreal project and the legacy web
 prototype remain in the repository as references.

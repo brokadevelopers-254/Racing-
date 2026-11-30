@@ -140,6 +140,11 @@ jobs:
           set -o pipefail
           "$GODOT_BIN" --headless --path GodotProject --script res://tests/run_tests.gd 2>&1 | tee /tmp/godot-tests.log
 
+      - name: Gate 2 in-scene vehicle probe
+        run: |
+          set -o pipefail
+          "$GODOT_BIN" --headless --path GodotProject res://tests/vehicle_probe.tscn 2>&1 | tee /tmp/vehicle-probe.log
+
       - name: Headless scene smoke tests
         run: |
           set -o pipefail
