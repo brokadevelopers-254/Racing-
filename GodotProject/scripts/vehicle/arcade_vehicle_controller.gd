@@ -47,6 +47,7 @@ var _steer_target: float = 0.0
 var _throttle_target: float = 0.0
 var _brake_target: float = 0.0
 var _wheel_spin: float = 0.0
+var _rear_spin: float = 0.0
 var _suspension: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _telemetry_timer: float = 0.0
 var _last_slip: float = 0.0
@@ -231,7 +232,8 @@ func _update_suspension(dt: float, grounded: bool) -> void:
 
 	var travel_scale := 0.55
 	for index in visual.wheel_mounts.size():
-		visual.set_wheel_state(index, dynamics.steer_angle_rad, _wheel_spin, _suspension[index] * travel_scale)
+		var spin := _wheel_spin if index < 2 else _rear_spin
+		visual.set_wheel_state(index, dynamics.steer_angle_rad, spin, _suspension[index] * travel_scale)
 
 	# Body attitude: front lift raises the nose, right lift rolls onto the left.
 	var front := (_suspension[0] + _suspension[1]) * 0.5
@@ -246,10 +248,10 @@ func _update_suspension(dt: float, grounded: bool) -> void:
 		var spin_rate := speed_mps / maxf(visual.wheel_radius, 0.1)
 		var rear_locked := Input.is_action_pressed("handbrake") and absf(speed_mps) > 2.0
 		_wheel_spin += spin_rate * dt
-		if rear_locked:
-			# Rear wheels lock under the handbrake; visual spin is frozen while
-			# the skid marks keep moving under the car.
-			pass
+		if not rear_locked:
+			_rear_spin += spin_rate * dt
+		# Under the handbrake the rear wheels stop turning while the skid
+		# marks keep moving under the car, which sells the lock-up.
 
 
 func _update_drivetrain(dt: float) -> void:

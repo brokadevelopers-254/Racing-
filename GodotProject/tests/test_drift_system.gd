@@ -15,6 +15,7 @@ func run() -> void:
 	_test_impact_cancels()
 	_test_frame_rate_independence()
 	_test_totals()
+	_test_bank_reports_multiplier()
 
 
 func _tick(drift: DriftSystem, seconds: float, fps: int, slip: float, speed: float) -> Dictionary:
@@ -84,6 +85,23 @@ func _test_frame_rate_independence() -> void:
 	_tick(at_144, 3.0, 144, 24.0, 26.0)
 	check(absf(float(at_30.displayed_score) - float(at_60.displayed_score)) <= 6.0, "drift score is stable at 30 vs 60 Hz (%d / %d)" % [at_30.displayed_score, at_60.displayed_score])
 	check(absf(float(at_144.displayed_score) - float(at_60.displayed_score)) <= 4.0, "drift score is stable at 144 vs 60 Hz (%d / %d)" % [at_144.displayed_score, at_60.displayed_score])
+
+
+func _test_bank_reports_multiplier() -> void:
+	var drift := DriftSystem.new()
+	# Lambdas capture by value, so the reported multiplier is collected in an
+	# array the callback can append to.
+	var banked: Array[float] = []
+	drift.drift_banked.connect(func(_points: int, multiplier: float, _total: int) -> void:
+		banked.append(multiplier))
+	_tick(drift, 12.0, 60, 30.0, 30.0)
+	var combo := drift.combo
+	check(combo > 1.0, "a long drift builds a multiplier before banking (x%.0f)" % combo)
+	_tick(drift, 1.2, 60, 0.0, 30.0)
+	var reported := banked[0] if not banked.is_empty() else 0.0
+	check(reported > 1.0, "the bank signal reports the earned multiplier, not x1 (x%.0f)" % reported)
+	check_float(reported, combo, 0.001, "the bank signal reports the combo at the end of the drift")
+	check_float(drift.combo, 1.0, 0.001, "the combo resets only after banking")
 
 
 func _test_totals() -> void:

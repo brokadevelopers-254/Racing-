@@ -113,6 +113,9 @@ func reset() -> void:
 
 func _bank() -> Dictionary:
 	var points := int(score)
+	# The multiplier is the one the drift was worth when it ended; report it
+	# before the combo resets, otherwise every bank popup reads x1.
+	var final_combo := combo
 	active = false
 	score = 0.0
 	grace = 0.0
@@ -122,5 +125,5 @@ func _bank() -> Dictionary:
 	if points > 0:
 		banked_total += points
 		best_single = maxi(best_single, points)
-		drift_banked.emit(points, combo, banked_total)
-	return {"active": false, "banked": points > 0, "cancelled": false, "score": points, "multiplier": 1.0}
+		drift_banked.emit(points, final_combo, banked_total)
+	return {"active": false, "banked": points > 0, "cancelled": false, "score": points, "multiplier": final_combo}

@@ -71,9 +71,11 @@ func _flat(color: Color, metallic: float = 0.0, roughness: float = 0.4) -> Stand
 
 func _glass() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.06, 0.09, 0.12, 0.92)
-	material.metallic = 0.6
-	material.roughness = 0.08
+	# Dark blue-grey tint with a low roughness so the sky reflection reads as a
+	# windscreen. Near-black glass turned the whole cabin into a silhouette.
+	material.albedo_color = Color(0.13, 0.18, 0.24, 0.9)
+	material.metallic = 0.55
+	material.roughness = 0.14
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return material
 
@@ -121,16 +123,20 @@ func _build_body() -> void:
 			_flat(Color(0.07, 0.07, 0.08), 0.1, 0.45),
 			"SideSkirt",
 		)
-		# Dark wheel-well backing so the arches read as depth, not floating wheels.
+		# Dark wheel-well backing plus a subtle flare, placed at the track edge so
+		# the tyre reads as sitting in an arch instead of being swallowed by the
+		# body panel.
+		var track_half: float = float(_spec.get("track_half", 0.92))
+		var well_x: float = side * (track_half + 0.02)
 		_add_box(
-			Vector3(0.16, 0.42, 0.92),
-			Vector3(side * 0.78, 0.36, float(_spec.get("wheel_front_z", -1.4))),
+			Vector3(0.14, 0.52, 1.02),
+			Vector3(well_x, 0.36, float(_spec.get("wheel_front_z", -1.4))),
 			_flat(Color(0.02, 0.02, 0.025), 0.0, 0.9),
 			"FrontArch",
 		)
 		_add_box(
-			Vector3(0.16, 0.42, 0.92),
-			Vector3(side * 0.78, 0.36, float(_spec.get("wheel_rear_z", 1.4))),
+			Vector3(0.14, 0.52, 1.02),
+			Vector3(well_x, 0.36, float(_spec.get("wheel_rear_z", 1.4))),
 			_flat(Color(0.02, 0.02, 0.025), 0.0, 0.9),
 			"RearArch",
 		)
@@ -138,6 +144,8 @@ func _build_body() -> void:
 	var accent := _flat(config.accent_color, 0.35, 0.3)
 	_add_box(Vector3(1.5, 0.12, 0.02), Vector3(0.0, 0.32, -2.21), accent, "BumperAccent")
 	_add_box(Vector3(1.5, 0.1, 0.02), Vector3(0.0, 0.42, 2.2), accent, "DiffuserAccent")
+
+	_build_cabin_trim()
 
 	match str(config.id):
 		"rally":
@@ -175,27 +183,55 @@ func _build_body() -> void:
 		exhaust_points.append(Vector3(side * 0.45, 0.3, 2.28))
 
 
+## A chrome beltline plus painted pillars break the glass volume into separate
+## windows. Six small boxes per car, no extra material and no extra pass.
+func _build_cabin_trim() -> void:
+	var cabin: Array = _spec.get("cabin", [])
+	if cabin.size() < 2:
+		return
+	var z_first: float = float((cabin[0] as Dictionary).get("z", 0.0))
+	var z_last: float = float((cabin[cabin.size() - 1] as Dictionary).get("z", 0.0))
+	var span := z_last - z_first
+	if absf(span) < 0.2:
+		return
+	var width := 0.0
+	var base := INF
+	for entry: Variant in cabin:
+		var station: Dictionary = entry
+		width = maxf(width, float(station.get("w", 0.8)))
+		base = minf(base, float(station.get("y0", 0.9)))
+	var sill := _flat(Color(0.82, 0.84, 0.88), 0.7, 0.22)
+	for side: float in [-1.0, 1.0]:
+		_add_box(
+			Vector3(0.035, 0.038, absf(span) * 0.82),
+			Vector3(side * width * 0.99, base + 0.035, (z_first + z_last) * 0.5),
+			sill, "Beltline",
+		)
+
+
 func _build_wing() -> void:
 	var dark := _flat(Color(0.06, 0.06, 0.07), 0.3, 0.35)
 	for side: float in [-1.0, 1.0]:
-		_add_box(Vector3(0.07, 0.28, 0.12), Vector3(side * 0.6, 1.02, 1.78), dark, "WingStay")
-	_add_box(Vector3(1.72, 0.07, 0.42), Vector3(0.0, 1.19, 1.86), paint_material, "WingBlade")
-	_add_box(Vector3(1.74, 0.03, 0.04), Vector3(0.0, 1.16, 2.06), _flat(config.accent_color), "WingLip")
+		_add_box(Vector3(0.07, 0.18, 0.12), Vector3(side * 0.58, 0.97, 1.86), dark, "WingStay")
+	_add_box(Vector3(1.56, 0.06, 0.34), Vector3(0.0, 1.05, 1.9), paint_material, "WingBlade")
+	_add_box(Vector3(1.58, 0.025, 0.04), Vector3(0.0, 1.03, 2.06), _flat(config.accent_color), "WingLip")
+	for side: float in [-1.0, 1.0]:
+		_add_box(Vector3(0.03, 0.14, 0.4), Vector3(side * 0.78, 1.05, 1.9), dark, "WingEndplate")
 
 
 func _build_stripes() -> void:
 	var accent := _flat(config.accent_color, 0.2, 0.35)
 	for side: float in [-1.0, 1.0]:
 		_add_box(Vector3(0.16, 0.02, 1.15), Vector3(side * 0.28, 0.83, -1.38), accent, "HoodStripe")
-	_add_box(Vector3(1.35, 0.02, 0.16), Vector3(0.0, 1.45, -0.2), accent, "RoofStripe")
+	_add_box(Vector3(1.35, 0.02, 0.16), Vector3(0.0, 1.435, -0.2), accent, "RoofStripe")
 
 
 func _build_roof_rack() -> void:
 	var dark := _flat(Color(0.1, 0.1, 0.11), 0.4, 0.4)
 	for side: float in [-1.0, 1.0]:
-		_add_box(Vector3(0.06, 0.08, 2.5), Vector3(side * 0.78, 1.82, 0.25), dark, "RackRail")
+		_add_box(Vector3(0.06, 0.07, 2.3), Vector3(side * 0.6, 1.89, 0.28), dark, "RackRail")
 	for index in 3:
-		_add_box(Vector3(1.6, 0.05, 0.06), Vector3(0.0, 1.84, -0.7 + float(index) * 0.9), dark, "RackBar")
+		_add_box(Vector3(1.38, 0.045, 0.06), Vector3(0.0, 1.92, -0.5 + float(index) * 0.75), dark, "RackBar")
 
 
 func _build_bull_bar() -> void:
@@ -221,10 +257,10 @@ func _build_brush_guard() -> void:
 
 func _build_roof_lightbar() -> void:
 	var housing := _flat(Color(0.08, 0.08, 0.09), 0.4, 0.35)
-	_add_box(Vector3(1.3, 0.12, 0.2), Vector3(0.0, 1.53, -0.35), housing, "LightBar")
+	_add_box(Vector3(1.24, 0.1, 0.18), Vector3(0.0, 1.61, -0.3), housing, "LightBar")
 	var lamp := _emissive(Color(1.0, 0.96, 0.82), 2.4)
 	for side: float in [-1.0, 1.0]:
-		_add_box(Vector3(0.26, 0.09, 0.06), Vector3(side * 0.42, 1.53, -0.46), lamp, "LightBarLamp")
+		_add_box(Vector3(0.24, 0.08, 0.05), Vector3(side * 0.4, 1.61, -0.40), lamp, "LightBarLamp")
 
 
 # --- Wheels ------------------------------------------------------------------
@@ -490,7 +526,7 @@ func _rally_spec() -> Dictionary:
 	return {
 		"wheel_radius": 0.35,
 		"wheel_width": 0.3,
-		"track_half": 0.88,
+		"track_half": 0.93,
 		"wheel_front_z": -1.38,
 		"wheel_rear_z": 1.42,
 		"stations": [
@@ -510,7 +546,7 @@ func _rally_spec() -> Dictionary:
 			{"z": 1.15, "w": 0.74, "y0": 0.9, "y1": 1.28},
 			{"z": 1.42, "w": 0.6, "y0": 0.9, "y1": 1.02},
 		],
-		"roof_panel": {"w": 1.36, "d": 1.45, "y": 1.4, "z": 0.18},
+		"roof_panel": {"w": 1.3, "d": 1.4, "y": 1.4, "z": 0.18},
 	}
 
 
@@ -518,7 +554,7 @@ func _nganya_spec() -> Dictionary:
 	return {
 		"wheel_radius": 0.39,
 		"wheel_width": 0.34,
-		"track_half": 0.94,
+		"track_half": 1.0,
 		"wheel_front_z": -1.6,
 		"wheel_rear_z": 1.72,
 		"stations": [
@@ -536,7 +572,7 @@ func _nganya_spec() -> Dictionary:
 			{"z": 1.2, "w": 0.94, "y0": 1.1, "y1": 1.84},
 			{"z": 2.05, "w": 0.88, "y0": 1.08, "y1": 1.6},
 		],
-		"roof_panel": {"w": 1.62, "d": 3.4, "y": 1.84, "z": 0.35},
+		"roof_panel": {"w": 1.34, "d": 2.5, "y": 1.83, "z": 0.3},
 	}
 
 
@@ -544,7 +580,7 @@ func _safari_spec() -> Dictionary:
 	return {
 		"wheel_radius": 0.38,
 		"wheel_width": 0.32,
-		"track_half": 0.92,
+		"track_half": 0.98,
 		"wheel_front_z": -1.5,
 		"wheel_rear_z": 1.55,
 		"stations": [
@@ -563,5 +599,5 @@ func _safari_spec() -> Dictionary:
 			{"z": 1.45, "w": 0.8, "y0": 0.98, "y1": 1.32},
 			{"z": 1.68, "w": 0.66, "y0": 0.98, "y1": 1.08},
 		],
-		"roof_panel": {"w": 1.5, "d": 2.1, "y": 1.54, "z": 0.3},
+		"roof_panel": {"w": 1.32, "d": 1.8, "y": 1.55, "z": 0.35},
 	}

@@ -49,6 +49,11 @@ func _run() -> void:
 	_check(stats.get("has_nitro_flames", false), "nitro exhaust emitters exist")
 	_check(stats.get("has_skid_marks", false), "skid mark layer exists")
 	_check(stats.get("paint_clearcoat", false), "paint uses the Mobile-safe clearcoat material")
+	var bounds: Dictionary = stats.get("bounds", {})
+	_check(float(bounds.get("min_y", -1.0)) >= -0.02, "no car geometry sinks below the road (min y=%.3f)" % float(bounds.get("min_y", 0.0)))
+	_check(float(bounds.get("wheel_outer", 0.0)) >= float(bounds.get("body_half_width", 0.0)) - 0.06, "wheels sit at the body edge instead of inside it (wheel %.2f vs body %.2f)" % [
+		float(bounds.get("wheel_outer", 0.0)), float(bounds.get("body_half_width", 0.0)),
+	])
 	_check(stats.get("mesh_materials", 0) >= 4, "vehicle uses multiple materials (%d)" % int(stats.get("mesh_materials", 0)))
 
 	await _acceleration_test()
@@ -112,6 +117,7 @@ func _build_car() -> Dictionary:
 				if mesh_instance.material_override != null:
 					materials[mesh_instance.material_override.get_instance_id()] = true
 	var paint: StandardMaterial3D = _car.visual.paint_material if _car.visual != null else null
+	var bounds := _visual_bounds()
 	return {
 		"body_meshes": body_meshes,
 		"triangles": triangles,
@@ -122,7 +128,29 @@ func _build_car() -> Dictionary:
 		"has_skid_marks": _car.effects != null and _car.effects.skid_marks != null,
 		"paint_clearcoat": paint != null and paint.clearcoat_enabled,
 		"mesh_materials": materials.size(),
+		"bounds": bounds,
 	}
+
+
+## World-space bounds of the built car plus the wheel/body relationship, so the
+## probe catches buried wheels or geometry under the tarmac.
+func _visual_bounds() -> Dictionary:
+	var result := {"min_y": 0.0, "body_half_width": 0.0, "wheel_outer": 0.0}
+	if _car == null or _car.visual == null:
+		return result
+	var lowest := INF
+	var half_width := 0.0
+	for mesh_instance: MeshInstance3D in _car.visual.body_root.find_children("*", "MeshInstance3D", true, false):
+		var aabb := mesh_instance.get_aabb()
+		var origin := _car.visual.body_root.position + mesh_instance.position
+		lowest = minf(lowest, origin.y + aabb.position.y)
+		half_width = maxf(half_width, absf(origin.x) + maxf(absf(aabb.position.x), absf(aabb.position.x + aabb.size.x)))
+	var width := float(_car.visual._spec.get("wheel_width", 0.3))
+	var track := float(_car.visual._spec.get("track_half", 0.9))
+	result["min_y"] = 0.0 if lowest == INF else lowest
+	result["body_half_width"] = half_width
+	result["wheel_outer"] = track + width * 0.5
+	return result
 
 
 func _frames(count: int) -> void:

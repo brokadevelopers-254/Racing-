@@ -69,6 +69,10 @@ func _physics_process(delta: float) -> void:
 			_time = 0.0
 			if car != null:
 				car.set_controls_enabled(true)
+			# Enter RACING (not COUNTDOWN) so pause, resume and restart stay legal
+			# for the whole race instead of being refused by GameState.
+			if GameManager.current_state() == GameState.State.COUNTDOWN:
+				GameManager.transition_to(GameState.State.RACING)
 			race_started.emit()
 			get_tree().create_timer(0.9).timeout.connect(_clear_countdown)
 		return
