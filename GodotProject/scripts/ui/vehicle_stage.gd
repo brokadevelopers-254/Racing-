@@ -224,6 +224,11 @@ func set_camera_preset(preset: String) -> void:
 		return
 	_radius = 5.2 if preset == "detail" else 8.1
 	_lift = 1.55 if preset == "detail" else 2.35
+	# "far" is the LOD evidence shot: past 26 m the car must swap to its LOD1
+	# mesh, which is what the garage stage shows here.
+	if preset == "far":
+		_radius = 30.0
+		_lift = 7.5
 	camera_orbit = true
 
 

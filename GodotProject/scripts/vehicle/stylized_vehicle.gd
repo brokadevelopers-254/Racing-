@@ -55,19 +55,22 @@ func build(vehicle_config: VehicleConfig) -> void:
 
 # --- Production art (Gate 2.5 GLB models) ------------------------------------
 
-## Loads the imported GLB for this vehicle and rebuilds the same runtime
+## Loads the imported GLBs for this vehicle and rebuilds the same runtime
 ## contract the procedural shell exposes: four steer/spin wheel pivots at the
 ## art's own wheel centres, exhaust/headlight markers and a tintable paint
 ## material. Returns false so the caller can fall back to procedural geometry.
+##
+## All shipped LODs are wired into complete rigs (body + wheel pivots) but only
+## the selected one is visible. LOD1/LOD2 are built on first use, never per
+## frame, and the parsed GLB scenes are cached in VehicleArt, so switching back
+## and forth costs no I/O.
 func _load_art() -> bool:
-	var art := VehicleArt.instantiate(str(config.id))
+	var art := VehicleArt.instantiate(str(config.id), 0)
 	if art == null:
 		return false
 	var record := VehicleArt.entry(str(config.id))
 	art_in_use = true
 	art_root = art
-	art.name = "ArtModel"
-	body_root.add_child(art)
 
 	wheel_radius = float(record.get("wheel_radius", wheel_radius))
 	_spec["wheel_radius"] = wheel_radius
@@ -78,6 +81,66 @@ func _load_art() -> bool:
 	_spec["body_half_width"] = float(record.get("body_half_width", 0.95))
 	_spec["length"] = float(record.get("length", 4.4))
 
+	_rigs[0] = _attach_model(0, art)
+	_activate_rig(0)
+	for point: Variant in record.get("exhaust_points", []):
+		var values: Array = point
+		exhaust_points.append(Vector3(float(values[0]), float(values[1]), float(values[2])))
+	return true
+
+
+## Wraps one imported LOD in its own body holder and wheel-pivot group. The
+## body lives under body_root so the pitch/roll attitude still applies, while
+## the pivots stay children of the vehicle so the wheels never roll with it.
+func _attach_model(lod: int, art: Node3D) -> Dictionary:
+	var holder := Node3D.new()
+	holder.name = "Lod%dBody" % lod
+	body_root.add_child(holder)
+	art.name = "ArtModel"
+	holder.add_child(art)
+	var brake := _style_model(art)
+
+	var group := Node3D.new()
+	group.name = "Lod%dWheels" % lod
+	add_child(group)
+
+	var rig := {
+		"body": holder,
+		"root": group,
+		"pivots": [] as Array[Node3D],
+		"steer": [] as Array[Node3D],
+		"spins": [] as Array[Node3D],
+		"mounts": [] as Array[Vector3],
+		"triangles": VehicleArt.triangle_count(art),
+		"brake": brake,
+	}
+	var wheels := VehicleArt.wheel_nodes(art)
+	for index in wheels.size():
+		var wheel: Node3D = wheels[index]
+		var mount := _offset_within(art, wheel)
+		var pivot := Node3D.new()
+		pivot.name = "WheelPivot%d" % index
+		pivot.position = mount
+		group.add_child(pivot)
+		var steer := Node3D.new()
+		steer.name = "Steer"
+		pivot.add_child(steer)
+		var spin := Node3D.new()
+		spin.name = "Spin"
+		steer.add_child(spin)
+		wheel.reparent(spin, false)
+		wheel.transform = Transform3D.IDENTITY
+		(rig["mounts"] as Array[Vector3]).append(mount)
+		(rig["pivots"] as Array[Node3D]).append(pivot)
+		(rig["steer"] as Array[Node3D]).append(steer)
+		(rig["spins"] as Array[Node3D]).append(spin)
+	return rig
+
+
+## Applies the game's paint, accent and brake-lamp materials to one LOD and
+## returns the duplicated tail-lamp material so the rig can pulse it.
+func _style_model(art: Node3D) -> StandardMaterial3D:
+	var brake_lamp: StandardMaterial3D = null
 	# The GLB ships its own paint material; swap in the game's clearcoat paint so
 	# garage paint selection and the Mobile-safe specular lobe stay consistent.
 	for target: Dictionary in VehicleArt.paint_surfaces(art, false):
@@ -102,38 +165,10 @@ func _load_art() -> bool:
 		lamp.emission = Color(0.95, 0.1, 0.06)
 		lamp.emission_energy_multiplier = 1.1
 		instance.set_surface_override_material(surface, lamp)
-		if brake_material == null:
-			brake_material = lamp
 		_brake_targets.append({"material": lamp})
-
-	_build_art_wheels(art)
-	for point: Variant in record.get("exhaust_points", []):
-		var values: Array = point
-		exhaust_points.append(Vector3(float(values[0]), float(values[1]), float(values[2])))
-	return true
-
-
-func _build_art_wheels(art: Node3D) -> void:
-	var wheels := VehicleArt.wheel_nodes(art)
-	for index in wheels.size():
-		var wheel: Node3D = wheels[index]
-		var mount := _offset_within(art, wheel)
-		var pivot := Node3D.new()
-		pivot.name = "WheelPivot%d" % index
-		pivot.position = mount
-		add_child(pivot)
-		var steer := Node3D.new()
-		steer.name = "Steer"
-		pivot.add_child(steer)
-		var spin := Node3D.new()
-		spin.name = "Spin"
-		steer.add_child(spin)
-		wheel.reparent(spin, false)
-		wheel.transform = Transform3D.IDENTITY
-		wheel_mounts.append(mount)
-		wheel_pivots.append(pivot)
-		_wheel_steer.append(steer)
-		wheel_spins.append(spin)
+		if brake_lamp == null:
+			brake_lamp = lamp
+	return brake_lamp
 
 
 func _offset_within(ancestor: Node3D, node: Node3D) -> Vector3:
@@ -144,6 +179,127 @@ func _offset_within(ancestor: Node3D, node: Node3D) -> Vector3:
 			offset += (current as Node3D).position
 		current = current.get_parent()
 	return offset
+
+
+# --- Visual LOD --------------------------------------------------------------
+
+## Camera-distance thresholds for LOD1 and LOD2, in metres. LOD0 covers the
+## garage orbit (5-8 m), the hero menu shot and the chase camera, so the player's
+## own car is normally LOD0; the contract exists for traffic, rivals and guard
+## rails of other cars seen far up Uhuru Highway. `lod_distance_override` lets
+## tools and the probe drive the selector without a camera.
+const LOD_DISTANCES: Array[float] = [26.0, 62.0]
+const LOD_SCAN_INTERVAL := 0.2
+
+var active_lod: int = 0
+var lod_switches: int = 0
+var lod_distance_override: float = -1.0
+var lod_enabled: bool = true
+var _rigs: Dictionary = {}
+var _lod_scan: float = 0.0
+var _steer_state: float = 0.0
+var _spin_state: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _susp_state: Array[float] = [0.0, 0.0, 0.0, 0.0]
+
+
+func _process(delta: float) -> void:
+	if not art_in_use or not lod_enabled:
+		return
+	_lod_scan += delta
+	if _lod_scan < LOD_SCAN_INTERVAL:
+		return
+	_lod_scan = 0.0
+	update_lod_for_camera()
+
+
+func camera_distance() -> float:
+	if lod_distance_override >= 0.0:
+		return lod_distance_override
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return 0.0
+	return camera.global_position.distance_to(global_position)
+
+
+func update_lod_for_camera() -> void:
+	set_lod(lod_for_distance(camera_distance()))
+
+
+func available_lods() -> Array[int]:
+	if config == null:
+		return [] as Array[int]
+	return VehicleArt.available_lods(str(config.id))
+
+
+## Pure selector: nearest threshold wins, clamped to the LODs the car ships.
+func lod_for_distance(distance: float) -> int:
+	if not art_in_use or not lod_enabled:
+		return 0
+	var lods := available_lods()
+	if lods.is_empty():
+		return 0
+	var lod := lods[0]
+	for index in lods.size() - 1:
+		if distance > LOD_DISTANCES[mini(index, LOD_DISTANCES.size() - 1)]:
+			lod = lods[index + 1]
+	return lod
+
+
+## Shows exactly one LOD. Returns true when the visible model actually changed,
+## so callers (and the probe) can tell a real switch from a no-op.
+func set_lod(lod: int) -> bool:
+	if not art_in_use or lod == active_lod:
+		return false
+	if not _ensure_rig(lod):
+		return false
+	var previous: Dictionary = _rigs[active_lod]
+	(previous["body"] as Node3D).visible = false
+	(previous["root"] as Node3D).visible = false
+	active_lod = lod
+	lod_switches += 1
+	_activate_rig(lod)
+	return true
+
+
+func _ensure_rig(lod: int) -> bool:
+	if _rigs.has(lod):
+		return true
+	var art := VehicleArt.instantiate(str(config.id), lod)
+	if art == null:
+		return false
+	_rigs[lod] = _attach_model(lod, art)
+	return true
+
+
+func _activate_rig(lod: int) -> void:
+	var rig: Dictionary = _rigs[lod]
+	(rig["body"] as Node3D).visible = true
+	(rig["root"] as Node3D).visible = true
+	wheel_pivots.assign(rig["pivots"])
+	wheel_spins.assign(rig["spins"])
+	_wheel_steer.assign(rig["steer"])
+	wheel_mounts.assign(rig["mounts"])
+	brake_material = rig["brake"] as StandardMaterial3D
+	for index in wheel_pivots.size():
+		set_wheel_state(index, _steer_state, _spin_state[index], _susp_state[index])
+
+
+## The body node of the LOD currently being rendered (null for the procedural
+## fallback, which has no LODs).
+func visible_model() -> Node3D:
+	if _rigs.has(active_lod):
+		return _rigs[active_lod]["body"] as Node3D
+	return null
+
+
+func visible_triangles() -> int:
+	if _rigs.has(active_lod):
+		return int(_rigs[active_lod]["triangles"])
+	return VehicleArt.triangle_count(self)
+
+
+func rig_count() -> int:
+	return _rigs.size()
 
 
 func _build_art_lights() -> void:
@@ -176,8 +332,12 @@ func set_paint_color(color: Color) -> void:
 func visual_stats() -> Dictionary:
 	var meshes := 0
 	var materials: Dictionary = {}
-	for child: Node in find_children("*", "MeshInstance3D", true, false):
-		var instance := child as MeshInstance3D
+	# Only the LOD that is actually rendered counts; hidden rigs are not part of
+	# the frame budget. Hidden LOD bodies and wheel groups are skipped by walking
+	# the tree ourselves (find_children cannot filter on visibility).
+	var visible_meshes: Array[MeshInstance3D] = []
+	_collect_visible_meshes(self, visible_meshes)
+	for instance: MeshInstance3D in visible_meshes:
 		if instance == null or instance.mesh == null:
 			continue
 		meshes += 1
@@ -191,10 +351,20 @@ func visual_stats() -> Dictionary:
 				materials[material.get_instance_id()] = true
 	return {
 		"meshes": meshes,
-		"triangles": VehicleArt.triangle_count(self),
+		"triangles": visible_triangles(),
 		"materials": materials.size(),
 		"art_in_use": art_in_use,
+		"lod": active_lod,
 	}
+
+
+func _collect_visible_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
+	for child: Node in node.get_children():
+		if child is Node3D and not (child as Node3D).visible:
+			continue
+		if child is MeshInstance3D:
+			out.append(child as MeshInstance3D)
+		_collect_visible_meshes(child, out)
 
 
 # --- Materials ---------------------------------------------------------------
@@ -498,6 +668,12 @@ func _build_wheel_mesh(parent: Node3D) -> void:
 
 
 func set_wheel_state(index: int, steer_angle: float, spin_angle: float, suspension_offset: float) -> void:
+	# Remembered so a LOD swap can immediately re-apply the current pose to the
+	# newly visible wheels instead of snapping them to zero for a frame.
+	_steer_state = steer_angle
+	if index >= 0 and index < _spin_state.size():
+		_spin_state[index] = spin_angle
+		_susp_state[index] = suspension_offset
 	if index < 0 or index >= wheel_pivots.size():
 		return
 	var pivot := wheel_pivots[index]
