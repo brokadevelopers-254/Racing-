@@ -53,6 +53,11 @@ func _notification(what: int) -> void:
 			release_all()
 
 
+func _exit_tree() -> void:
+	# Never leave a global input action held across a scene change.
+	release_all()
+
+
 ## Pure layout maths, independent of the node, so placement can be tested for
 ## every phone aspect ratio in the headless suite.
 static func compute_layout(view: Vector2, safe: Rect2, narrow: bool = false) -> Dictionary:
@@ -106,7 +111,9 @@ func _layout() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible or not is_visible_in_tree():
+	# The HUD layer runs while the tree is paused, so a tap on a pause-menu
+	# button that overlaps a control must not press throttle or steering.
+	if get_tree().paused or not visible or not is_visible_in_tree():
 		return
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch

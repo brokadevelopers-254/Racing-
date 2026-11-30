@@ -24,7 +24,9 @@ func set_speed(speed_ratio: float, boosting: bool, delta: float) -> void:
 	if intensity > 0.01:
 		_phase += delta * (1.2 + intensity * 2.0)
 		queue_redraw()
-	elif intensity < 0.01 and intensity > 0.0:
+	elif intensity > 0.001:
+		# One last redraw once the streaks have faded out, so the final faint
+		# frame is not left on screen when the car slows down.
 		intensity = 0.0
 		queue_redraw()
 

@@ -8,13 +8,17 @@ Times Tower, Nyayo Stadium, left-hand matatu traffic, and a CBD street circuit t
 the prototype's landmarks and checkpoints in their relative positions.
 
 > **Status: migrating to Godot 4.7.2 as the shipping target.** The native Godot
-> project in [`GodotProject/`](GodotProject) passes headless validation (435 rule,
-> handling, drift, camera and layout checks plus a 41-check in-scene physics probe),
+> project in [`GodotProject/`](GodotProject) passes headless validation (443 rule,
+> handling, drift, camera and layout checks, a 43-check in-scene physics probe and a
+> 49-check save/pause/scene-routing session probe),
 > imports cleanly and exports a signed Android **debug APK** from the tracked
 > `Android Debug` preset; `.github/workflows/android-apk.yml` automates that build.
 > Gate 2 added a tuned arcade handling model, drifting with scoring and skid marks,
 > nitro feedback, a clip-aware chase camera, an analog multi-touch HUD and stylized
-> cars — see [GATE2_VEHICLE](Documentation/Migration/GATE2_VEHICLE.md).
+> cars — see [GATE2_VEHICLE](Documentation/Migration/GATE2_VEHICLE.md). Gate 2 is
+> awaiting the physical-device acceptance pass in
+> [GATE2_DEVICE_ACCEPTANCE](Documentation/Migration/GATE2_DEVICE_ACCEPTANCE.md)
+> before Gate 3 starts.
 > See [GODOT_MIGRATION](Documentation/Migration/GODOT_MIGRATION.md) for the Gate 0/1
 > foundation and everything still unverified (no device run, no FPS/thermal claims).
 > No Unreal compilation has ever been performed in this environment; the Unreal C++

@@ -25,7 +25,9 @@ const ALLOWED_TRANSITIONS: Dictionary = {
 	State.GARAGE: [State.MENU],
 	State.COUNTDOWN: [State.RACING, State.PAUSED, State.MENU],
 	State.RACING: [State.PAUSED, State.RESULTS, State.MENU],
-	State.PAUSED: [State.RACING, State.FREE_DRIVE, State.RESULTS, State.MENU],
+	# COUNTDOWN is reachable from PAUSED so the pause menu's Restart reloads a
+	# race session instead of being refused by the state machine.
+	State.PAUSED: [State.RACING, State.FREE_DRIVE, State.COUNTDOWN, State.RESULTS, State.MENU],
 	State.RESULTS: [State.MENU, State.COUNTDOWN, State.GARAGE, State.FREE_DRIVE],
 	State.FREE_DRIVE: [State.PAUSED, State.COUNTDOWN, State.MENU],
 }

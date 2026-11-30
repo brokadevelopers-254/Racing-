@@ -145,6 +145,13 @@ jobs:
           set -o pipefail
           "$GODOT_BIN" --headless --path GodotProject res://tests/vehicle_probe.tscn 2>&1 | tee /tmp/vehicle-probe.log
 
+      - name: Gate 2 session probe (save, pause, restart, scenes)
+        run: |
+          set -o pipefail
+          # Gated on the probe's own result; see the wrapper for the known
+          # headless shutdown hang after repeated scene swaps.
+          bash Tools/ci/run_probe.sh "$GODOT_BIN" GodotProject res://tests/session_probe.tscn 240
+
       - name: Headless scene smoke tests
         run: |
           set -o pipefail

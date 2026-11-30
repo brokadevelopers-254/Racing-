@@ -14,6 +14,7 @@ var _smoke: Array[GPUParticles3D] = []
 var _flames: Array[GPUParticles3D] = []
 var _visual: StylizedVehicle
 var _smoke_was_emitting := false
+var _soft_disc: GradientTexture2D
 
 
 func setup(visual: StylizedVehicle) -> void:
@@ -37,6 +38,26 @@ func setup(visual: StylizedVehicle) -> void:
 		host = get_parent()
 	if host != null:
 		host.add_child(skid_marks)
+
+
+## A 64x64 radial alpha ramp generated once and shared by every particle
+## material. Un-textured quads read as hard white squares; this makes smoke and
+## flames soft puffs for one small texture and no extra draw pass.
+func _particle_texture() -> GradientTexture2D:
+	if _soft_disc != null:
+		return _soft_disc
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
+	gradient.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.width = 64
+	texture.height = 64
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	_soft_disc = texture
+	return _soft_disc
 
 
 func _make_smoke(world_position: Vector3) -> GPUParticles3D:
@@ -71,6 +92,7 @@ func _make_smoke(world_position: Vector3) -> GPUParticles3D:
 	smoke_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	smoke_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	smoke_material.vertex_color_use_as_albedo = true
+	smoke_material.albedo_texture = _particle_texture()
 	particles.material_override = smoke_material
 	particles.position = world_position + Vector3(0.0, 0.08, 0.0)
 	return particles
@@ -107,6 +129,7 @@ func _make_flame() -> GPUParticles3D:
 	flame_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	flame_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	flame_material.vertex_color_use_as_albedo = true
+	flame_material.albedo_texture = _particle_texture()
 	particles.material_override = flame_material
 	return particles
 
