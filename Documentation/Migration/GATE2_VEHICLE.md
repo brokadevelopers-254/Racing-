@@ -83,13 +83,15 @@ godot --headless --path GodotProject res://tests/vehicle_probe.tscn
 | Touch layout | 6 aspect ratios incl. 19.5:9 and 4:3, plus safe-area inset; ≥ 66 px targets, no overlap |
 | Existing Gate 0/1 regressions | legacy suite pass, SimHarness 108/108, Unreal validator 42 checks, Godot validator 58 checks, no data drift |
 | Boot/menu and CBD scene smoke | exit 0, no script errors |
-| Android debug APK | **green** — 17/17 steps, including the Gate 2 probe, export and upload ([run 46363107222](https://github.com/brokadevelopers-254/Racing-/actions/runs/46363107222)) |
+| Android debug APK | **green** — export, upload and the Gate 2 session probe ([run 46376872123](https://github.com/brokadevelopers-254/Racing-/actions/runs/46376872123)) |
 
-Artifact: `NairobiRacing-debug-apk-d82cea2d03936da795478f96cb983bd5aec09524`,
-**28,285,984 bytes** (the PR merge SHA is used in the artifact name). The `CI`
-workflow for the same push is green too
-([run 46363107155](https://github.com/brokadevelopers-254/Racing-/actions/runs/46363107155)).
-Neither run proves anything about device behaviour.
+Artifact of the acceptance head: `NairobiRacing-debug-apk-7ca7e71c1aa009c431d572eec6ca2a429e9f8929`,
+**28,288,189 bytes**, SHA-256 `1686ddaa…238a9` (the PR test-merge SHA is used in
+the artifact name, so it changes whenever the head moves). The `CI` workflow for
+the same commit is green too
+([run 46376872111](https://github.com/brokadevelopers-254/Racing-/actions/runs/46376872111)).
+The earlier Gate 2 build (`d82cea2d…`, 28,285,984 bytes, run 46363107222) does
+not contain the fixes below. Neither run proves anything about device behaviour.
 
 The probe drives the real car through the real physics server: 3 s of throttle,
 steering, handbrake slide + smoke, recovery, nitro acceleration without
@@ -187,7 +189,7 @@ The full, practical checklist — install verification, handling/drift/nitro/
 camera/multitouch runs, 30 vs 60 FPS sampling, memory, thermal and battery
 logging, and save/pause/scene-transition checks — is
 [GATE2_DEVICE_ACCEPTANCE](GATE2_DEVICE_ACCEPTANCE.md). It records the exact
-artifact (name, 28,285,984 bytes, SHA-256 `bcb97781…28faa`), the `adb install`
+artifact (name, 28,288,189 bytes, SHA-256 `1686ddaa…238a9`), the `adb install`
 steps and a sign-off table. Only after that pass is signed should Gate 3 build
 on this handling.
 

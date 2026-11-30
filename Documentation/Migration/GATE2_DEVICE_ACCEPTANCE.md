@@ -14,19 +14,24 @@ Gate 3 (rivals/traffic) must not start until this pass is complete and signed.
 | Field | Value |
 | --- | --- |
 | Workflow | `Android APK` (`.github/workflows/android-apk.yml`) |
-| Run | [46363107222](https://github.com/brokadevelopers-254/Racing-/actions/runs/46363107222) — 17/17 steps green |
-| Commit | `f7cd7a5a30234e268de57585237c1de41052bb81` (Gate 2 feature commit) |
-| Artifact name | `NairobiRacing-debug-apk-d82cea2d03936da795478f96cb983bd5aec09524` |
-| Artifact size | **28,285,984 bytes** |
-| Artifact SHA-256 | `bcb97781ab4f99e2723f17f78836b987745b16f2f655dd6d46a45f9daba28faa` |
-| Artifact ID | `15351501706` (expires 2026-12-14) |
+| Run | [46376872123](https://github.com/brokadevelopers-254/Racing-/actions/runs/46376872123) — green, includes the Gate 2 session probe |
+| Commit | `b2f95bceb515d0471f75d9c45b51cafe26fb5a1b` (acceptance head: fixes + docs) |
+| Artifact name | `NairobiRacing-debug-apk-7ca7e71c1aa009c431d572eec6ca2a429e9f8929` |
+| Artifact size | **28,288,189 bytes** |
+| Artifact SHA-256 | `1686ddaa301dc23394d0db3710f6f6bb8f7cc07fda8e8b2abfac23e2da7238a9` |
+| Artifact ID | `15355989168` (expires 2026-12-14) |
 | Package | `com.nairobiracing.game` |
 | Version | `0.1.0` (versionCode 1) |
 | ABI | `arm64-v8a` only |
 | Renderer | Godot 4.7.2 Mobile |
 
-Testing a later build? Use the artifact from the newest green `Android APK` run
-on the acceptance branch; record its name, size and digest here before testing.
+The artifact name embeds the pull request's test-merge SHA, not the branch
+commit, so it is guaranteed to change with every push. If the head moves again,
+use the artifact of the newest green `Android APK` run on the acceptance branch
+and record its name, size and digest here before testing. This build (the
+acceptance head) is the one that contains the seven pause/restart/drift/visual
+fixes, so do not test the earlier `d82cea2d…` Gate 2 APK unless you are
+reproducing the pre-fix behaviour.
 
 ## 2. Install
 
