@@ -96,13 +96,16 @@ is made from them.
 | `race.png` | Nairobi CBD race | Car on the tarmac at the start line, HUD, textured asphalt |
 | `cbd.png` | CBD landmark | KICC tower and plinth, City Hall facade, expressway edge |
 | `expressway.png` | Expressway | Deck, barriers, piers, Uhuru Park jacarandas, roundabout |
+| `race_sequence.gif` | Race, 12 frames | Real engine frames from the countdown into ~3 s after GO (480 × 270, 180 ms/frame) |
 
 Before/after pairs are the Gate 2.5 CPU previews in `Documentation/Gate25/previews/`
 (`rally_preview.png`, `nganya_preview.png`, `safari_preview.png`) against the images above.
 
-Not captured: a short gameplay recording. This VM has no `ffmpeg`/Movie Maker pipeline
-installed and no GPU, so a screen recording would either be a slideshow or a software
-rasteriser dump; it is listed as outstanding rather than faked.
+`race_sequence.gif` is a genuine frame sequence captured by the offline harness (one PNG per
+sample, assembled with Pillow), **not** a video capture: there is no `ffmpeg`, Movie Maker
+pipeline or GPU screen capture in this environment. The harness holds the throttle with no
+steering input, so the car runs wide onto the verge after the start — that is the missing
+driver input, not a handling change.
 
 ## 3. Verification run in this branch
 
@@ -147,7 +150,8 @@ in code or docs; they stay as the documented fallback until recorded or licensed
 * **No GPU and no Android device were available.** Renders are llvmpipe software Vulkan;
   no frame-rate, memory, thermal or device-compositing claim is made. The 30/60 FPS
   settings remain targets.
-* **No gameplay recording** (no capture tooling in the image).
+* **No video recording** (no capture tooling or GPU in the image); only the 12-frame GIF
+  sequence above, captured without steering input.
 * **The rally car is parametric low-poly, not a Blender-authored production model.** Its
   cabin still reads broad at some angles, decals are geometric (no text beyond the roof
   board / number plates), and there is no baked normal or AO pass.
