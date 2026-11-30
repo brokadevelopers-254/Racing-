@@ -62,3 +62,6 @@ GodotProject/build/
 *.log
 .venv/
 __pycache__/
+
+# Gate 2.5: local CPU preview renders
+.preview/

@@ -22,11 +22,17 @@ var wheel_mounts: Array[Vector3] = []
 var wheel_radius: float = 0.35
 var exhaust_points: Array[Vector3] = []
 var paint_material: StandardMaterial3D
+## True when the Gate 2.5 GLB art loaded; false means the procedural fallback
+## shell below is in use (missing asset, unreadable import, or test harness).
+var art_in_use: bool = false
+var art_root: Node3D
 
 var _spec: Dictionary = {}
 var _wheel_steer: Array[Node3D] = []
 var _body_pitch: float = 0.0
 var _body_roll: float = 0.0
+var _brake_targets: Array[Dictionary] = []
+var _accent_targets: Array[Dictionary] = []
 
 
 func build(vehicle_config: VehicleConfig) -> void:
@@ -37,10 +43,158 @@ func build(vehicle_config: VehicleConfig) -> void:
 	body_root.name = "BodyVisual"
 	add_child(body_root)
 	paint_material = _paint_material()
+	if _load_art():
+		_build_art_lights()
+		_build_plates()
+		return
 	_build_body()
 	_build_wheels()
 	_build_lights()
 	_build_plates()
+
+
+# --- Production art (Gate 2.5 GLB models) ------------------------------------
+
+## Loads the imported GLB for this vehicle and rebuilds the same runtime
+## contract the procedural shell exposes: four steer/spin wheel pivots at the
+## art's own wheel centres, exhaust/headlight markers and a tintable paint
+## material. Returns false so the caller can fall back to procedural geometry.
+func _load_art() -> bool:
+	var art := VehicleArt.instantiate(str(config.id))
+	if art == null:
+		return false
+	var record := VehicleArt.entry(str(config.id))
+	art_in_use = true
+	art_root = art
+	art.name = "ArtModel"
+	body_root.add_child(art)
+
+	wheel_radius = float(record.get("wheel_radius", wheel_radius))
+	_spec["wheel_radius"] = wheel_radius
+	_spec["wheel_width"] = float(record.get("wheel_width", 0.3))
+	_spec["track_half"] = float(record.get("track_half", 0.88))
+	_spec["wheel_front_z"] = float(record.get("wheel_front_z", -1.4))
+	_spec["wheel_rear_z"] = float(record.get("wheel_rear_z", 1.4))
+	_spec["body_half_width"] = float(record.get("body_half_width", 0.95))
+	_spec["length"] = float(record.get("length", 4.4))
+
+	# The GLB ships its own paint material; swap in the game's clearcoat paint so
+	# garage paint selection and the Mobile-safe specular lobe stay consistent.
+	for target: Dictionary in VehicleArt.paint_surfaces(art, false):
+		var instance: MeshInstance3D = target["instance"]
+		instance.set_surface_override_material(int(target["surface"]), paint_material)
+	for target: Dictionary in VehicleArt.paint_surfaces(art, true):
+		var instance: MeshInstance3D = target["instance"]
+		var surface := int(target["surface"])
+		if instance.get_surface_override_material(surface) == null:
+			var accent := _flat(config.accent_color, 0.35, 0.3)
+			instance.set_surface_override_material(surface, accent)
+			_accent_targets.append(target)
+
+	# Rear lamps: duplicate the imported material so brake lighting can pulse
+	# emission without touching the shared asset.
+	for target: Dictionary in VehicleArt.surfaces_named(art, "lamp_tail"):
+		var instance: MeshInstance3D = target["instance"]
+		var surface := int(target["surface"])
+		var source: StandardMaterial3D = target["material"]
+		var lamp := source.duplicate() as StandardMaterial3D
+		lamp.emission_enabled = true
+		lamp.emission = Color(0.95, 0.1, 0.06)
+		lamp.emission_energy_multiplier = 1.1
+		instance.set_surface_override_material(surface, lamp)
+		if brake_material == null:
+			brake_material = lamp
+		_brake_targets.append({"material": lamp})
+
+	_build_art_wheels(art)
+	for point: Variant in record.get("exhaust_points", []):
+		var values: Array = point
+		exhaust_points.append(Vector3(float(values[0]), float(values[1]), float(values[2])))
+	return true
+
+
+func _build_art_wheels(art: Node3D) -> void:
+	var wheels := VehicleArt.wheel_nodes(art)
+	for index in wheels.size():
+		var wheel: Node3D = wheels[index]
+		var mount := _offset_within(art, wheel)
+		var pivot := Node3D.new()
+		pivot.name = "WheelPivot%d" % index
+		pivot.position = mount
+		add_child(pivot)
+		var steer := Node3D.new()
+		steer.name = "Steer"
+		pivot.add_child(steer)
+		var spin := Node3D.new()
+		spin.name = "Spin"
+		steer.add_child(spin)
+		wheel.reparent(spin, false)
+		wheel.transform = Transform3D.IDENTITY
+		wheel_mounts.append(mount)
+		wheel_pivots.append(pivot)
+		_wheel_steer.append(steer)
+		wheel_spins.append(spin)
+
+
+func _offset_within(ancestor: Node3D, node: Node3D) -> Vector3:
+	var offset := Vector3.ZERO
+	var current: Node = node
+	while current != null and current != ancestor:
+		if current is Node3D:
+			offset += (current as Node3D).position
+		current = current.get_parent()
+	return offset
+
+
+func _build_art_lights() -> void:
+	var points: Array[Vector3] = []
+	if art_root != null:
+		points = VehicleArt.marker(art_root, "headlight_")
+	if points.is_empty():
+		points = [Vector3(-0.62, 0.66, -2.0), Vector3(0.62, 0.66, -2.0)]
+	for point: Vector3 in points:
+		var spot := SpotLight3D.new()
+		spot.name = "HeadlightBeam"
+		spot.position = point + Vector3(0.0, 0.04, 0.12)
+		spot.rotation.x = -0.05
+		spot.light_color = Color(1.0, 0.95, 0.85)
+		spot.light_energy = 2.6
+		spot.spot_range = 34.0
+		spot.spot_angle = 32.0
+		spot.shadow_enabled = false
+		body_root.add_child(spot)
+		headlights.append(spot)
+
+
+## Re-tints the imported paint surfaces (garage paint selection).
+func set_paint_color(color: Color) -> void:
+	if paint_material != null:
+		paint_material.albedo_color = color
+
+
+## Recursive visual statistics used by the probe and the garage catalogue.
+func visual_stats() -> Dictionary:
+	var meshes := 0
+	var materials: Dictionary = {}
+	for child: Node in find_children("*", "MeshInstance3D", true, false):
+		var instance := child as MeshInstance3D
+		if instance == null or instance.mesh == null:
+			continue
+		meshes += 1
+		if instance.material_override != null:
+			materials[instance.material_override.get_instance_id()] = true
+		for surface in instance.mesh.get_surface_count():
+			var material := instance.get_surface_override_material(surface)
+			if material == null:
+				material = instance.mesh.surface_get_material(surface)
+			if material != null:
+				materials[material.get_instance_id()] = true
+	return {
+		"meshes": meshes,
+		"triangles": VehicleArt.triangle_count(self),
+		"materials": materials.size(),
+		"art_in_use": art_in_use,
+	}
 
 
 # --- Materials ---------------------------------------------------------------
@@ -384,9 +538,12 @@ func _build_lights() -> void:
 
 
 func set_brake_lights(on: bool) -> void:
-	if brake_material == null:
-		return
-	brake_material.emission_energy_multiplier = 3.4 if on else 1.1
+	if brake_material != null:
+		brake_material.emission_energy_multiplier = 3.4 if on else 1.1
+	for target: Dictionary in _brake_targets:
+		var material: StandardMaterial3D = target["material"]
+		if material != null:
+			material.emission_energy_multiplier = 4.2 if on else 1.1
 
 
 func _build_plates() -> void:
@@ -398,7 +555,8 @@ func _build_plates() -> void:
 	plate.modulate = Color(0.96, 0.96, 0.92)
 	plate.outline_modulate = Color(0.1, 0.1, 0.1)
 	plate.outline_size = 6
-	plate.position = Vector3(0.0, 0.42, 2.23)
+	var length := float(_spec.get("length", 4.4))
+	plate.position = Vector3(0.0, 0.42, length * 0.5 - 0.01)
 	plate.rotation.y = PI
 	plate.shaded = false
 	body_root.add_child(plate)

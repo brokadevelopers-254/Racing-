@@ -1,0 +1,265 @@
+{
+  "schema_version": 1,
+  "generated_by": "Tools/AssetForge/build_vehicles.py",
+  "units": "metres",
+  "axis_convention": "+X right, +Y up, -Z forward (glTF); origin on the ground between the axles",
+  "licence": "Original geometry authored for Broka Developers. No third-party or manufacturer model data.",
+  "lod_budget": {
+    "0": 9000,
+    "1": 3600,
+    "2": 2400
+  },
+  "vehicles": [
+    {
+      "id": "rally",
+      "display_name": "Safari Rally GT",
+      "subtitle": "Twin-turbo AWD rally coupe",
+      "class_label": "RALLY SPEC",
+      "description": "Twin-turbo AWD coupe built for the Uhuru Highway night runs. Wide arches, splitter, rear wing and a stripped cabin.",
+      "paints": [
+        {
+          "name": "Factory Inferno",
+          "hex": "#ea580c"
+        },
+        {
+          "name": "Rallye White",
+          "hex": "#e8edf2"
+        },
+        {
+          "name": "Midnight",
+          "hex": "#1b2430"
+        }
+      ],
+      "models": [
+        {
+          "lod": 0,
+          "path": "res://assets/vehicles/rally_l0.glb",
+          "triangles": 4686,
+          "bytes": 171484
+        },
+        {
+          "lod": 1,
+          "path": "res://assets/vehicles/rally_l1.glb",
+          "triangles": 2702,
+          "bytes": 118024
+        },
+        {
+          "lod": 2,
+          "path": "res://assets/vehicles/rally_l2.glb",
+          "triangles": 2110,
+          "bytes": 94720
+        }
+      ],
+      "wheel_radius": 0.36,
+      "wheel_width": 0.27,
+      "track_half": 0.8,
+      "wheel_front_z": -1.34,
+      "wheel_rear_z": 1.36,
+      "body_half_width": 0.94,
+      "length": 4.36,
+      "height": 1.33,
+      "wheel_nodes": [
+        "wheel_FL",
+        "wheel_FR",
+        "wheel_RL",
+        "wheel_RR"
+      ],
+      "exhaust_points": [
+        [
+          0.34,
+          0.335,
+          2.32
+        ],
+        [
+          0.5,
+          0.335,
+          2.32
+        ]
+      ],
+      "headlight_points": [
+        [
+          -0.5,
+          0.66,
+          -2.19
+        ],
+        [
+          0.5,
+          0.66,
+          -2.19
+        ]
+      ],
+      "route_board_point": null,
+      "paint_material": "paint",
+      "accent_material": "paint_accent",
+      "glass_material": "glass",
+      "tail_light_material": "lamp_tail"
+    },
+    {
+      "id": "nganya",
+      "display_name": "Nganya 111 Turbo",
+      "subtitle": "Widebody Nairobi matatu",
+      "class_label": "MATATU CLASS",
+      "description": "Route 111 fourteen-seater. Bull bar, roof board and hand-cut livery: the loudest thing on Moi Avenue.",
+      "paints": [
+        {
+          "name": "Route 111",
+          "hex": "#f59e0b"
+        },
+        {
+          "name": "Teal Express",
+          "hex": "#0e7490"
+        },
+        {
+          "name": "Purple Reign",
+          "hex": "#7c3aed"
+        }
+      ],
+      "models": [
+        {
+          "lod": 0,
+          "path": "res://assets/vehicles/nganya_l0.glb",
+          "triangles": 4456,
+          "bytes": 175096
+        },
+        {
+          "lod": 1,
+          "path": "res://assets/vehicles/nganya_l1.glb",
+          "triangles": 2412,
+          "bytes": 116644
+        },
+        {
+          "lod": 2,
+          "path": "res://assets/vehicles/nganya_l2.glb",
+          "triangles": 1556,
+          "bytes": 71084
+        }
+      ],
+      "wheel_radius": 0.4,
+      "wheel_width": 0.28,
+      "track_half": 0.86,
+      "wheel_front_z": -1.62,
+      "wheel_rear_z": 1.72,
+      "body_half_width": 1.0,
+      "length": 5.16,
+      "height": 2.14,
+      "wheel_nodes": [
+        "wheel_FL",
+        "wheel_FR",
+        "wheel_RL",
+        "wheel_RR"
+      ],
+      "exhaust_points": [
+        [
+          0.55,
+          0.32,
+          2.62
+        ]
+      ],
+      "headlight_points": [
+        [
+          -0.64,
+          0.84,
+          -2.54
+        ],
+        [
+          0.64,
+          0.84,
+          -2.54
+        ]
+      ],
+      "route_board_point": [
+        0.0,
+        2.05,
+        -2.47
+      ],
+      "paint_material": "paint",
+      "accent_material": "paint_accent",
+      "glass_material": "glass",
+      "tail_light_material": "lamp_tail"
+    },
+    {
+      "id": "safari",
+      "display_name": "Savannah V8 Cruiser",
+      "subtitle": "Armoured V8 performance cruiser",
+      "class_label": "V8 CRUISER",
+      "description": "Armoured V8 interceptor with brush guard, roof light bar and enough torque to move a diplomatic convoy.",
+      "paints": [
+        {
+          "name": "Savannah Green",
+          "hex": "#059669"
+        },
+        {
+          "name": "Graphite",
+          "hex": "#374151"
+        },
+        {
+          "name": "Ivory",
+          "hex": "#e7e5e4"
+        }
+      ],
+      "models": [
+        {
+          "lod": 0,
+          "path": "res://assets/vehicles/safari_l0.glb",
+          "triangles": 4744,
+          "bytes": 172604
+        },
+        {
+          "lod": 1,
+          "path": "res://assets/vehicles/safari_l1.glb",
+          "triangles": 2808,
+          "bytes": 123308
+        },
+        {
+          "lod": 2,
+          "path": "res://assets/vehicles/safari_l2.glb",
+          "triangles": 2168,
+          "bytes": 95856
+        }
+      ],
+      "wheel_radius": 0.4,
+      "wheel_width": 0.3,
+      "track_half": 0.9,
+      "wheel_front_z": -1.48,
+      "wheel_rear_z": 1.52,
+      "body_half_width": 1.02,
+      "length": 4.9,
+      "height": 1.9,
+      "wheel_nodes": [
+        "wheel_FL",
+        "wheel_FR",
+        "wheel_RL",
+        "wheel_RR"
+      ],
+      "exhaust_points": [
+        [
+          -0.56,
+          0.32,
+          2.54
+        ],
+        [
+          0.56,
+          0.32,
+          2.54
+        ]
+      ],
+      "headlight_points": [
+        [
+          -0.7,
+          0.72,
+          -2.47
+        ],
+        [
+          0.7,
+          0.72,
+          -2.47
+        ]
+      ],
+      "route_board_point": null,
+      "paint_material": "paint",
+      "accent_material": "paint_accent",
+      "glass_material": "glass",
+      "tail_light_material": "lamp_tail"
+    }
+  ]
+}
