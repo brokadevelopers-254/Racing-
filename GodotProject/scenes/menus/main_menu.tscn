@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/menus/main_menu.gd" id="1_menu"]
+[ext_resource type="Script" path="res://scripts/ui/vehicle_stage.gd" id="2_stage"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -11,87 +12,126 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_menu")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Stage" type="SubViewportContainer" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.05, 0.06, 0.08, 1)
+mouse_filter = 2
+script = ExtResource("2_stage")
+auto_spin = true
+spin_speed = 0.22
+camera_orbit = true
+
+[node name="Shade" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.01, 0.012, 0.018, 0.25)
+
+[node name="LeftShade" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_right = 620.0
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.008, 0.01, 0.014, 0.72)
 
 [node name="Accent" type="ColorRect" parent="."]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 6.0
+offset_bottom = 5.0
 grow_horizontal = 2
-color = Color(0.976, 0.451, 0.086, 1)
+mouse_filter = 2
+color = Color(1, 0.42, 0.09, 1)
 
 [node name="Column" type="VBoxContainer" parent="."]
-unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -220.0
-offset_top = -250.0
-offset_right = 220.0
-offset_bottom = 250.0
-grow_horizontal = 2
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_left = 64.0
+offset_top = 58.0
+offset_right = 524.0
+offset_bottom = -58.0
 grow_vertical = 2
-theme_override_constants/separation = 14
-alignment = 1
+theme_override_constants/separation = 12
+
+[node name="Kicker" type="Label" parent="Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.55, 0.2, 1)
+theme_override_font_sizes/font_size = 16
+text = "BROKA DEVELOPERS PRESENTS"
 
 [node name="Title" type="Label" parent="Column"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 64
-text = "NAIROBI RACING"
-horizontal_alignment = 1
+theme_override_font_sizes/font_size = 62
+text = "NAIROBI
+RACING"
 
 [node name="Subtitle" type="Label" parent="Column"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.976, 0.451, 0.086, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.82, 0.85, 0.9, 1)
+theme_override_font_sizes/font_size = 17
 text = "CBD street circuit · left-hand traffic · matatu country"
-horizontal_alignment = 1
+autowrap_mode = 2
 
 [node name="BestLapLabel" type="Label" parent="Column"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.74, 0.78, 0.84, 1)
+theme_override_colors/font_color = Color(0.66, 0.72, 0.8, 1)
+theme_override_font_sizes/font_size = 15
 text = "No best lap recorded yet"
-horizontal_alignment = 1
 
-[node name="Spacer" type="Control" parent="Column"]
-custom_minimum_size = Vector2(0, 26)
+[node name="Gap" type="Control" parent="Column"]
+custom_minimum_size = Vector2(0, 18)
 layout_mode = 2
 
 [node name="RaceButton" type="Button" parent="Column"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 58)
 layout_mode = 2
+theme_override_font_sizes/font_size = 21
 text = "START RACE"
 
 [node name="FreeDriveButton" type="Button" parent="Column"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 58)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 text = "FREE DRIVE"
 
 [node name="GarageButton" type="Button" parent="Column"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 58)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 text = "GARAGE"
 
+[node name="OptionsButton" type="Button" parent="Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+text = "OPTIONS"
+
 [node name="QuitButton" type="Button" parent="Column"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 58)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 text = "QUIT"
+
+[node name="SelectedCarLabel" type="Label" parent="Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6, 0.66, 0.74, 1)
+theme_override_font_sizes/font_size = 15
+text = "Garage selection: Safari Rally GT"
 
 [node name="Footer" type="Label" parent="."]
 layout_mode = 1
@@ -99,10 +139,56 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -46.0
-offset_bottom = -18.0
+offset_top = -40.0
+offset_bottom = -14.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_colors/font_color = Color(0.55, 0.6, 0.66, 1)
-text = "Godot 4.7.2 · debug build · greybox assets"
+theme_override_colors/font_color = Color(0.5, 0.55, 0.62, 1)
+theme_override_font_sizes/font_size = 14
+text = "Godot 4.7.2 · Mobile renderer · Gate 2.5 build"
 horizontal_alignment = 1
+
+[node name="OptionsPanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -330.0
+offset_top = -290.0
+offset_right = 330.0
+offset_bottom = 290.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="OptionsColumn" type="VBoxContainer" parent="OptionsPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="OptionsTitle" type="Label" parent="OptionsPanel/OptionsColumn"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+text = "OPTIONS"
+
+[node name="OptionsNote" type="Label" parent="OptionsPanel/OptionsColumn"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.68, 0.75, 1)
+theme_override_font_sizes/font_size = 14
+text = "Saved automatically to the same profile as lap times."
+autowrap_mode = 2
+
+[node name="OptionsSlots" type="VBoxContainer" parent="OptionsPanel/OptionsColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="CloseOptionsButton" type="Button" parent="OptionsPanel/OptionsColumn"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+text = "DONE"

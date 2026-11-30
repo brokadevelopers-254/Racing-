@@ -7,12 +7,12 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="5_pause"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_cbd"]
-sky_top_color = Color(0.18, 0.34, 0.62, 1)
-sky_horizon_color = Color(0.7, 0.63, 0.52, 1)
-ground_bottom_color = Color(0.24, 0.26, 0.22, 1)
-ground_horizon_color = Color(0.62, 0.58, 0.5, 1)
-sun_angle_max = 18.0
-sun_curve = 0.08
+sky_top_color = Color(0.14, 0.33, 0.68, 1)
+sky_horizon_color = Color(0.93, 0.76, 0.56, 1)
+ground_bottom_color = Color(0.2, 0.22, 0.18, 1)
+ground_horizon_color = Color(0.78, 0.68, 0.54, 1)
+sun_angle_max = 12.0
+sun_curve = 0.12
 
 [sub_resource type="Sky" id="Sky_cbd"]
 sky_material = SubResource("ProceduralSkyMaterial_cbd")
@@ -22,15 +22,22 @@ radiance_size = 2
 background_mode = 2
 sky = SubResource("Sky_cbd")
 ambient_light_source = 3
-ambient_light_color = Color(0.72, 0.77, 0.84, 1)
-ambient_light_energy = 0.9
+ambient_light_color = Color(0.62, 0.7, 0.85, 1)
+ambient_light_energy = 1.05
 reflected_light_source = 2
-tonemap_mode = 2
-tonemap_exposure = 1.05
+tonemap_mode = 3
+tonemap_exposure = 1.0
+glow_enabled = true
+glow_intensity = 0.35
+glow_bloom = 0.06
+glow_hdr_threshold = 1.05
+glow_blend_mode = 0
 fog_enabled = true
-fog_light_color = Color(0.66, 0.71, 0.78, 1)
-fog_density = 0.0016
-fog_sky_affect = 0.25
+fog_light_color = Color(0.78, 0.74, 0.68, 1)
+fog_density = 0.0021
+fog_sun_scatter = 0.25
+fog_aerial_perspective = 0.4
+fog_sky_affect = 0.2
 
 [node name="NairobiCBD" type="Node3D"]
 script = ExtResource("1_track")
@@ -39,12 +46,16 @@ script = ExtResource("1_track")
 environment = SubResource("Environment_cbd")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-rotation = Vector3(-0.95, -0.7, 0)
+rotation = Vector3(-0.82, -0.98, 0)
 position = Vector3(0, 40, 0)
-light_color = Color(1, 0.94, 0.86, 1)
-light_energy = 1.35
+light_color = Color(1, 0.9, 0.76, 1)
+light_energy = 1.6
+light_angular_distance = 0.6
 shadow_enabled = true
-directional_shadow_max_distance = 120.0
+shadow_bias = 0.04
+shadow_normal_bias = 1.2
+directional_shadow_max_distance = 150.0
+directional_shadow_fade_start = 0.85
 
 [node name="CameraRig" type="Camera3D" parent="."]
 current = true

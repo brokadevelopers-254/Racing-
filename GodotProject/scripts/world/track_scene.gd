@@ -14,12 +14,18 @@ var loader := TrackDataLoader.new()
 var city := CityGenerator.new()
 var car: ArcadeVehicleController
 var _audio: VehicleAudio
+var _was_boosting: bool = false
 
 
 func _ready() -> void:
 	if not loader.load_all():
 		push_error("Nairobi track data failed validation; race scene not started.")
 		return
+
+	# Apply the saved Low/Medium/High profile before the world is built so prop
+	# shadows and view distances are chosen once, not toggled per frame.
+	if GraphicsProfile != null:
+		GraphicsProfile.apply(SettingsManager.graphics_quality())
 
 	add_child(city)
 	var gates := city.generate(loader.track)
@@ -32,11 +38,23 @@ func _ready() -> void:
 	add_child(car)
 	car.global_position = loader.spawn_position() + Vector3.UP * 0.4
 	car.rotation.y = -loader.spawn_heading()
+	# The garage's paint choice is the paint that races.
+	var paint_choice := SettingsManager.paint_index(str(car.config.id)) if car.config != null else 0
+	if paint_choice > 0 and car.visual != null and car.config != null:
+		var paint := VehicleArt.paint_color(str(car.config.id), paint_choice)
+		if paint.a > 0.01:
+			car.visual.set_paint_color(paint)
 
 	_audio = VehicleAudio.new()
 	_audio.name = "VehicleAudio"
+	_audio.vehicle_id = str(car.config.id) if car.config != null else "rally"
 	car.add_child(_audio)
 	car.telemetry_changed.connect(_on_telemetry)
+	car.impacted.connect(_on_impacted)
+	race_manager.countdown_changed.connect(_on_countdown)
+	race_manager.race_started.connect(_on_race_started)
+	race_manager.lap_completed.connect(_on_lap_completed)
+	AudioManager.start_ambience("res://assets/audio/ambience/city_nairobi.ogg", -15.0)
 
 	camera_rig.set_target(car)
 	race_manager.session_mode = GameManager.session_mode
@@ -76,10 +94,42 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_telemetry(telemetry: Dictionary) -> void:
+	if _audio == null:
+		return
+	var boosting := bool(telemetry.get("is_boosting", false))
+	_audio.update_engine(
+		float(telemetry.get("rpm", 900.0)),
+		1.0 if Input.is_action_pressed("accelerate") else 0.0,
+		boosting,
+	)
+	var top_speed := car.config.max_speed_mps if car.config != null else 64.0
+	_audio.update_motion(
+		float(telemetry.get("speed_kmh", 0.0)) / 3.6,
+		float(telemetry.get("slip_deg", 0.0)),
+		top_speed,
+	)
+	if boosting and not _was_boosting:
+		_audio.play_nitro()
+	_was_boosting = boosting
+
+
+func _on_impacted(_speed_kmh: float, severity: float) -> void:
 	if _audio != null:
-		_audio.update_engine(
-			float(telemetry.get("rpm", 900.0)),
-			1.0 if Input.is_action_pressed("accelerate") else 0.0,
-			bool(telemetry.get("is_boosting", false)),
-		)
+		_audio.play_impact(severity)
+
+
+func _on_countdown(text: String) -> void:
+	if text.is_empty():
+		return
+	var sound := "res://assets/audio/sfx/go_signal.ogg" if text == "GO!" \
+		else "res://assets/audio/sfx/countdown_beep.ogg"
+	AudioManager.play_sfx(sound, "UI", -6.0)
+
+
+func _on_race_started() -> void:
+	AudioManager.play_ui("confirm")
+
+
+func _on_lap_completed(_lap_number: int, _lap_time: float) -> void:
+	AudioManager.play_sfx("res://assets/audio/sfx/lap_complete.ogg", "UI", -4.0)
 
