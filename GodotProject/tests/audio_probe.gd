@@ -188,6 +188,13 @@ func _run() -> void:
 		if path.is_empty() or not ResourceLoader.exists(path):
 			missing.append(path)
 	_check(missing.is_empty(), "every manifest asset loads (%s)" % ", ".join(missing))
+	_check(ResourceLoader.exists(AudioManager.RACE_MUSIC), "race music bed is shipped")
+	_check(ResourceLoader.exists("res://assets/audio/sfx/gear_change.ogg"), "gear shift sting is shipped")
+	var wrong_rate := 0
+	for entry: Variant in assets:
+		if int((entry as Dictionary).get("sample_rate", 0)) != 44100:
+			wrong_rate += 1
+	_check_equal(wrong_rate, 0, "audio sources are 44.1 kHz")
 
 	for key: String in VOLUME_KEYS:
 		SettingsManager.set_value(key, float(original[key]))

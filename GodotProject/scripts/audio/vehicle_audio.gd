@@ -4,7 +4,8 @@ extends Node3D
 ## Gate 2.5 layered vehicle audio.
 ##
 ## Six looping layers replace the Gate 2 placeholder tone: idle and load engine
-## loops (crossfaded by throttle), turbo spool, tyre roll, tyre squeal and wind.
+## loops (crossfaded by throttle), turbo spool, tyre roll, tyre squeal and wind,
+## plus a gear-shift sting driven by the rev ratio.
 ## Pitch and gain are driven from real telemetry — RPM, throttle, speed, slip and
 ## boost — so the engine pulls through the rev range instead of wobbling a single
 ## sine sweep. Every layer is an original OGG asset from audio_manifest.json and
@@ -21,6 +22,7 @@ const TYRE_SQUEAL := "res://assets/audio/sfx/tyre_squeal.ogg"
 const WIND := "res://assets/audio/sfx/wind.ogg"
 const NITRO := "res://assets/audio/sfx/nitro.ogg"
 const COLLISION := "res://assets/audio/sfx/collision.ogg"
+const GEAR_CHANGE := "res://assets/audio/sfx/gear_change.ogg"
 const MIN_RPM := 820.0
 const MAX_RPM := 7600.0
 
@@ -42,6 +44,8 @@ var _idle_gain: float = -6.0
 var _load_gain: float = -30.0
 var _boosting: bool = false
 var _impact_cooldown: float = 0.0
+var _gear: int = -1
+var _gear_cooldown: float = 0.0
 
 
 func _ready() -> void:
@@ -105,6 +109,9 @@ func _teardown() -> void:
 func _process(delta: float) -> void:
 	if _impact_cooldown > 0.0:
 		_impact_cooldown = maxf(0.0, _impact_cooldown - delta)
+	if _gear_cooldown > 0.0:
+		_gear_cooldown = maxf(0.0, _gear_cooldown - delta)
+	_update_gear()
 	if not available:
 		return
 	# Smooth the throttle layer so gear changes and lift-off do not click.
@@ -120,6 +127,22 @@ func _process(delta: float) -> void:
 		var spool := 1.0 if _boosting else clampf(_rpm_ratio - 0.45, 0.0, 1.0) * 0.45
 		_turbo.volume_db = lerpf(_turbo.volume_db, -34.0 + 26.0 * spool, 1.0 - exp(-6.0 * delta))
 		_turbo.pitch_scale = 0.85 + 0.5 * _rpm_ratio
+
+
+## Six virtual gears over the rev range: crossing a boundary plays the shift
+## sting, so the drivetrain has a mechanical event and not just a pitch sweep.
+func _update_gear() -> void:
+	if not available:
+		return
+	var gear := clampi(int(_rpm_ratio * 6.0), 0, 5)
+	if _gear < 0:
+		_gear = gear
+		return
+	if gear == _gear or _gear_cooldown > 0.0:
+		return
+	_gear = gear
+	_gear_cooldown = 0.35
+	_play_one_shot(GEAR_CHANGE, -14.0)
 
 
 ## Called from the telemetry signal (kept from Gate 2 so wiring is unchanged).
