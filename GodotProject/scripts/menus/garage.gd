@@ -59,7 +59,7 @@ func _ready() -> void:
 	_index = _index_of(SettingsManager.selected_vehicle())
 	_paint_index = SettingsManager.paint_index(str(_loader.vehicles[_index].id))
 	_refresh()
-	AudioManager.start_music("res://assets/audio/music/menu_bed.ogg", -20.0)
+	AudioManager.play_menu_music(-20.0)
 
 
 func _compute_scales() -> void:

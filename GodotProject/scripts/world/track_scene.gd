@@ -54,6 +54,8 @@ func _ready() -> void:
 	race_manager.countdown_changed.connect(_on_countdown)
 	race_manager.race_started.connect(_on_race_started)
 	race_manager.lap_completed.connect(_on_lap_completed)
+	# Race policy: leave the menu bed behind, take the city hum into gameplay.
+	AudioManager.play_race_music()
 	AudioManager.start_ambience("res://assets/audio/ambience/city_nairobi.ogg", -15.0)
 
 	camera_rig.set_target(car)
@@ -66,6 +68,13 @@ func _ready() -> void:
 func _physics_process(_delta: float) -> void:
 	if car != null and car.global_position.y < FALL_RECOVERY_Y:
 		recover_vehicle()
+
+
+## Leaving the race (menu, restart, results -> garage) must not leave the city
+## bed running underneath the menu: the ambience player is an autoload child and
+## would otherwise outlive this scene.
+func _exit_tree() -> void:
+	AudioManager.stop_ambience()
 
 
 func recover_vehicle() -> void:

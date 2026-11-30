@@ -8,13 +8,21 @@ extends Node
 ## streams come from `res://data/audio_manifest.json`, so a missing or renamed
 ## asset degrades to silence with a warning instead of crashing a race.
 ##
-## The UI pool runs with PROCESS_MODE_ALWAYS so interface clicks still play while
-## the tree is paused; vehicle and ambience players inherit the pause state, so
-## engine, tyre and city noise stop the moment the pause menu opens.
+## Pause behaviour is explicit rather than inherited from this node (which is
+## PROCESS_MODE_ALWAYS so the pause menu itself stays interactive):
+##   * UI pool           -> ALWAYS  (clicks, pause-menu taps)
+##   * music             -> PAUSABLE (the race bed stops with the world)
+##   * ambience bed      -> PAUSABLE (city hum stops on pause)
+##   * one-shot effects  -> PAUSABLE (countdown, collisions, lap chimes)
+##   * vehicle loops     -> PAUSABLE (parented to the car, inherit its scene)
+## Menu scenes are never paused, so menu music is unaffected by this split.
 
 const MANIFEST_PATH := "res://data/audio_manifest.json"
 const BUSES: Array[String] = ["Music", "Vehicle", "Effects", "Ambience", "UI"]
 const UI_POOL_SIZE := 4
+const MENU_MUSIC := "res://assets/audio/music/menu_bed.ogg"
+const RACE_MUSIC := "res://assets/audio/music/race_bed.ogg"
+const MUSIC_SILENCE_DB := -60.0
 
 var master_volume: float = 0.9
 var music_volume: float = 0.7
@@ -29,6 +37,8 @@ var _ui_pool: Array[AudioStreamPlayer] = []
 var _ui_index: int = 0
 var _ambience: AudioStreamPlayer
 var _music: AudioStreamPlayer
+var music_track: String = ""
+var _music_tween: Tween
 
 
 func _ready() -> void:
@@ -45,13 +55,24 @@ func _ready() -> void:
 	_ambience = AudioStreamPlayer.new()
 	_ambience.name = "Ambience"
 	_ambience.bus = "Ambience"
+	_ambience.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_ambience)
 	_music = AudioStreamPlayer.new()
 	_music.name = "Music"
 	_music.bus = "Music"
-	_music.process_mode = Node.PROCESS_MODE_ALWAYS
+	_music.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_music)
 	apply_settings()
+	_connect_settings()
+
+
+## Keeps the live mix in sync with SettingsManager. Guarded so a re-entry into
+## _ready (scene reload, autoload re-add) can never register the handler twice.
+func _connect_settings() -> void:
+	if SettingsManager == null:
+		return
+	if not SettingsManager.settings_changed.is_connected(on_setting_changed):
+		SettingsManager.settings_changed.connect(on_setting_changed)
 
 
 func _build_buses() -> void:
@@ -142,6 +163,55 @@ func on_setting_changed(key: String, _value: Variant) -> void:
 		apply_settings()
 
 
+func bus_linear(bus_name: String) -> float:
+	var index := AudioServer.get_bus_index(bus_name)
+	if index == -1:
+		return 0.0
+	if AudioServer.is_bus_mute(index):
+		return 0.0
+	return clampf(db_to_linear(AudioServer.get_bus_volume_db(index)), 0.0, 1.0)
+
+
+func music_playing() -> bool:
+	return _music != null and _music.playing
+
+
+func ambience_playing() -> bool:
+	return _ambience != null and _ambience.playing
+
+
+func music_node() -> AudioStreamPlayer:
+	return _music
+
+
+func ambience_node() -> AudioStreamPlayer:
+	return _ambience
+
+
+## Audible looping beds (music + ambience + any gameplay loop). The audio probe
+## uses this to prove a scene reload never stacks a second copy of a bed.
+func looping_player_count() -> int:
+	var count := 0
+	for child: Node in get_children():
+		var player := child as AudioStreamPlayer
+		if player == null or not player.playing:
+			continue
+		if player.stream is AudioStreamOggVorbis and (player.stream as AudioStreamOggVorbis).loop:
+			count += 1
+	return count
+
+
+## Persistent players owned by the autoload (UI pool + music + ambience).
+## Transient stingers are children too, but they queue_free themselves, so this
+## number returning to its resting value is what "no duplicates" means.
+func permanent_player_count() -> int:
+	var count := 0
+	for child: Node in get_children():
+		if child is AudioStreamPlayer and not str(child.name).begins_with("@"):
+			count += 1
+	return count
+
+
 # --- playback ----------------------------------------------------------------
 
 ## Interface feedback: always 2D, always available while paused.
@@ -163,6 +233,9 @@ func play_sfx(sound_path: String, bus: String = "Effects", volume_db: float = 0.
 		return null
 	var player := AudioStreamPlayer.new()
 	player.bus = bus
+	# Gameplay stingers must stop with the world; pause-menu feedback goes
+	# through play_ui(), which is always-on.
+	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.stream = resource
 	player.volume_db = volume_db
 	player.finished.connect(player.queue_free)
@@ -209,18 +282,60 @@ func stop_ambience() -> void:
 		_ambience.stop()
 
 
-func start_music(sound_path: String, volume_db: float = -10.0) -> void:
+## Plays (or continues) a looping music bed. Re-requesting the track that is
+## already playing only re-levels it, so menu <-> garage navigation never
+## restarts or stacks the bed.
+func start_music(sound_path: String, volume_db: float = -10.0, fade_seconds: float = 0.8) -> void:
 	var resource := stream(sound_path)
 	if resource == null:
 		return
 	_set_loop(resource)
 	if _music.playing and _music.stream == resource:
+		music_track = sound_path
+		_fade_music_to(volume_db, fade_seconds)
 		return
 	_music.stream = resource
-	_music.volume_db = volume_db
+	music_track = sound_path
+	_music.volume_db = volume_db if fade_seconds <= 0.0 else MUSIC_SILENCE_DB
 	_music.play()
+	_fade_music_to(volume_db, fade_seconds)
 
 
-func stop_music() -> void:
-	if _music != null:
+func _fade_music_to(volume_db: float, seconds: float) -> void:
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
+	if seconds <= 0.0:
+		_music.volume_db = volume_db
+		return
+	_music_tween = create_tween()
+	_music_tween.tween_property(_music, "volume_db", volume_db, seconds)
+
+
+## Music policy in one place: menus and the garage share the menu bed (with no
+## restart when moving between them), a race either crossfades to the race bed
+## or, while that asset is unavailable, fades the menu bed out so the player
+## never hears lobby music over an engine.
+func play_menu_music(volume_db: float = -18.0) -> void:
+	start_music(MENU_MUSIC, volume_db)
+
+
+func play_race_music(volume_db: float = -17.0) -> void:
+	if ResourceLoader.exists(RACE_MUSIC):
+		start_music(RACE_MUSIC, volume_db, 1.0)
+	else:
+		push_warning("Race music bed missing; stopping menu music for the race.")
+		stop_music(0.8)
+
+
+func stop_music(fade_seconds: float = 0.6) -> void:
+	if _music == null or not _music.playing:
+		return
+	music_track = ""
+	if fade_seconds <= 0.0:
 		_music.stop()
+		return
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
+	_music_tween = create_tween()
+	_music_tween.tween_property(_music, "volume_db", MUSIC_SILENCE_DB, fade_seconds)
+	_music_tween.tween_callback(_music.stop)

@@ -51,7 +51,7 @@ func _ready() -> void:
 		%BestLapLabel.text = "Best lap  %s" % _format_time(float(best_lap.get("lap_time", 0.0)))
 	_show_hero_car()
 	race_button.grab_focus()
-	AudioManager.start_music("res://assets/audio/music/menu_bed.ogg", -18.0)
+	AudioManager.play_menu_music(-18.0)
 
 
 func _show_hero_car() -> void:
