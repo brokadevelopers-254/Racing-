@@ -6,7 +6,8 @@ Android export preset are preserved. This file records what Gate 2 added, the
 numbers the automated suites actually measured, and exactly what still needs a
 physical Android device.
 
-Branch: `gate2/premium-vehicle` (based on the merged Gate 1 `main`).
+Branch: `gate2/premium-vehicle` (based on the merged Gate 1 `main`), pull request
+[#2](https://github.com/brokadevelopers-254/Racing-/pull/2).
 
 ## What changed
 
@@ -76,7 +77,13 @@ godot --headless --path GodotProject res://tests/vehicle_probe.tscn
 | Touch layout | 6 aspect ratios incl. 19.5:9 and 4:3, plus safe-area inset; ≥ 66 px targets, no overlap |
 | Existing Gate 0/1 regressions | legacy suite pass, SimHarness 108/108, Unreal validator 42 checks, Godot validator 58 checks, no data drift |
 | Boot/menu and CBD scene smoke | exit 0, no script errors |
-| Android debug APK | built by the `Android APK` workflow (see the PR for the run and artifact) |
+| Android debug APK | **green** — 17/17 steps, including the Gate 2 probe, export and upload ([run 46363107222](https://github.com/brokadevelopers-254/Racing-/actions/runs/46363107222)) |
+
+Artifact: `NairobiRacing-debug-apk-d82cea2d03936da795478f96cb983bd5aec09524`,
+**28,285,984 bytes** (the PR merge SHA is used in the artifact name). The `CI`
+workflow for the same push is green too
+([run 46363107155](https://github.com/brokadevelopers-254/Racing-/actions/runs/46363107155)).
+Neither run proves anything about device behaviour.
 
 The probe drives the real car through the real physics server: 3 s of throttle,
 steering, handbrake slide + smoke, recovery, nitro acceleration without
