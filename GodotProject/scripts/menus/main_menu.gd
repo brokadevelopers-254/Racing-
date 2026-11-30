@@ -63,7 +63,7 @@ func _show_hero_car() -> void:
 		return
 	var paint := VehicleArt.paint_color(str(config.id), SettingsManager.paint_index(str(config.id)))
 	stage.show_vehicle(config, paint)
-	stage.set_camera_preset("hero")
+	stage.set_camera_preset("menu")
 	selected_car_label.text = "Garage selection: %s" % config.display_name
 
 

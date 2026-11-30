@@ -154,6 +154,72 @@ func _facade_texture(kind: String) -> Texture2D:
 	return texture
 
 
+## Asphalt: aggregate speckle plus a few darker repair patches, tiled in world
+## space so a 300 m avenue never smears one tile across its whole length.
+func _asphalt_material(uv: Vector2) -> StandardMaterial3D:
+	var key := "tarmac_tex_%s" % uv
+	if _materials.has(key):
+		return _materials[key]
+	var size := 256
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	for py in size:
+		for px in size:
+			var value := 0.108 + _rng.randf_range(-0.016, 0.016)
+			if _rng.randf() > 0.975:
+				value += 0.055
+			elif _rng.randf() > 0.992:
+				value -= 0.04
+			image.set_pixel(px, py, Color(value, value * 1.03, value * 1.1))
+	# Tar repair seams: thin darker strokes break up large flat areas.
+	for seam in 3:
+		var seam_x := _rng.randi_range(8, size - 8)
+		var seam_width := _rng.randi_range(1, 3)
+		for py in size:
+			var wobble := int(3.0 * sin(float(py) * 0.05 + float(seam)))
+			for px in range(seam_width):
+				image.set_pixel(clampi(seam_x + wobble + px, 0, size - 1), py, Color(0.075, 0.077, 0.082))
+	image.generate_mipmaps()
+	var texture := ImageTexture.create_from_image(image)
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = texture
+	material.uv1_scale = Vector3(uv.x, uv.y, 1.0)
+	material.roughness = 0.78
+	material.metallic = 0.05
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_materials[key] = material
+	return material
+
+
+## Paving slabs: four by four slabs per tile with dark joints and per-slab tone
+## variation, again triplanar so pavements of any length stay in scale.
+func _paving_material(uv: Vector2) -> StandardMaterial3D:
+	var key := "pavement_tex_%s" % uv
+	if _materials.has(key):
+		return _materials[key]
+	var size := 256
+	var slab := size / 4
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	for row in 4:
+		for column in 4:
+			var tone := 0.44 + _rng.randf_range(-0.035, 0.035)
+			for py in range(row * slab, (row + 1) * slab):
+				for px in range(column * slab, (column + 1) * slab):
+					var local := _rng.randf_range(-0.012, 0.012)
+					var colour := Color(tone + local, tone + local * 0.95, tone + local * 0.88)
+					if px - column * slab < 2 or py - row * slab < 2:
+						colour = Color(0.3, 0.3, 0.29)
+					image.set_pixel(px, py, colour)
+	image.generate_mipmaps()
+	var texture := ImageTexture.create_from_image(image)
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = texture
+	material.uv1_scale = Vector3(uv.x, uv.y, 1.0)
+	material.roughness = 0.92
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_materials[key] = material
+	return material
+
+
 func _add_box(
 	box_name: String,
 	size: Vector3,
@@ -249,10 +315,8 @@ func _build_streets(streets: Array) -> void:
 	var markings := Node3D.new()
 	markings.name = "Markings"
 	add_child(markings)
-	var tarmac := _mat("tarmac", Color(0.115, 0.122, 0.135), 0.72, 0.05)
 	var paint := _mat("paint", Color(0.92, 0.92, 0.88), 0.55)
-	var kerb := _mat("kerb", Color(0.72, 0.71, 0.67), 0.85)
-	var pavement := _mat("pavement", Color(0.46, 0.45, 0.43), 0.95)
+	var kerb := _mat("kerb", Color(0.66, 0.65, 0.61), 0.9)
 	var median_grass := _mat("median_grass", Color(0.27, 0.42, 0.24), 1.0)
 
 	for entry: Variant in streets:
@@ -266,6 +330,10 @@ func _build_streets(streets: Array) -> void:
 		var centre := (start + end) * 0.5
 		var along_z := axis == "ns"
 
+		# One 4 m asphalt tile and one 2 m paving tile per face keeps aggregate
+		# in scale on a 300 m avenue without triplanar sampling cost.
+		var tarmac := _asphalt_material(Vector2(width / 4.0, length / 4.0))
+		var pavement := _paving_material(Vector2(4.2 / 2.0, length / 2.0))
 		var road_size := Vector3(width, 0.04, length) if along_z else Vector3(length, 0.04, width)
 		var road_pos := Vector3(coord, ROAD_TOP - 0.02, centre) if along_z else Vector3(centre, ROAD_TOP - 0.02, coord)
 		_add_box_mat("Road_%s" % street.get("id", "?"), road_size, road_pos, tarmac, roads)
