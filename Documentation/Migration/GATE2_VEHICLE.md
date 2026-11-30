@@ -9,8 +9,9 @@ a physical Android device.
 
 Feature branch: `gate2/premium-vehicle`, pull request
 [#2](https://github.com/brokadevelopers-254/Racing-/pull/2).
-Acceptance branch: `gate2/acceptance` (review fixes, visual review, session
-probe and the device checklist). **Gate 3 must not start until the device pass
+Acceptance branch: `gate2/acceptance`, pull request
+[#3](https://github.com/brokadevelopers-254/Racing-/pull/3) (review fixes,
+visual review, session probe and the device checklist). **Gate 3 must not start until the device pass
 in [GATE2_DEVICE_ACCEPTANCE](GATE2_DEVICE_ACCEPTANCE.md) is signed off.**
 
 ## What changed
