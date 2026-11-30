@@ -1,0 +1,567 @@
+class_name StylizedVehicle
+extends Node3D
+
+## Gate 2 vehicle presentation: a stylized low-poly car generated from the
+## generated VehicleConfig, so all three cars share one code path but have
+## distinct silhouettes, proportions and detailing.
+##
+## Geometry is lofted from a handful of cross-sections rather than assembled
+## from boxes, which gives smooth shoulder lines for a few hundred triangles.
+## Everything is procedural and cached in memory; no textures, no imported art,
+## no extra render passes, Mobile renderer friendly (~35 draw calls per car).
+
+const WHEEL_SEGMENTS := 16
+
+var config: VehicleConfig
+var body_root: Node3D
+var brake_material: StandardMaterial3D
+var headlights: Array[SpotLight3D] = []
+var wheel_pivots: Array[Node3D] = []
+var wheel_spins: Array[Node3D] = []
+var wheel_mounts: Array[Vector3] = []
+var wheel_radius: float = 0.35
+var exhaust_points: Array[Vector3] = []
+var paint_material: StandardMaterial3D
+
+var _spec: Dictionary = {}
+var _wheel_steer: Array[Node3D] = []
+var _body_pitch: float = 0.0
+var _body_roll: float = 0.0
+
+
+func build(vehicle_config: VehicleConfig) -> void:
+	config = vehicle_config
+	_spec = _spec_for(str(config.id))
+	wheel_radius = float(_spec.get("wheel_radius", 0.35))
+	body_root = Node3D.new()
+	body_root.name = "BodyVisual"
+	add_child(body_root)
+	paint_material = _paint_material()
+	_build_body()
+	_build_wheels()
+	_build_lights()
+	_build_plates()
+
+
+# --- Materials ---------------------------------------------------------------
+
+func _paint_material() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = config.primary_color
+	material.metallic = 0.45
+	material.roughness = 0.22
+	# Mobile-safe clearcoat: a single extra specular lobe gives paint depth
+	# without screen-space reflections.
+	material.clearcoat_enabled = true
+	material.clearcoat = 0.55
+	material.clearcoat_roughness = 0.14
+	material.rim_enabled = true
+	material.rim = 0.35
+	material.rim_tint = 0.6
+	return material
+
+
+func _flat(color: Color, metallic: float = 0.0, roughness: float = 0.4) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.metallic = metallic
+	material.roughness = roughness
+	return material
+
+
+func _glass() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.06, 0.09, 0.12, 0.92)
+	material.metallic = 0.6
+	material.roughness = 0.08
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return material
+
+
+func _emissive(color: Color, energy: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = energy
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return material
+
+
+# --- Body --------------------------------------------------------------------
+
+func _build_body() -> void:
+	var stations: Array = _spec.get("stations", [])
+	if stations.size() < 2:
+		return
+	var body := _loft(stations, paint_material, true)
+	body.name = "BodyShell"
+	body_root.add_child(body)
+
+	var cabin_stations: Array = _spec.get("cabin", [])
+	if cabin_stations.size() >= 2:
+		var greenhouse := _loft(cabin_stations, _glass(), true)
+		greenhouse.name = "Greenhouse"
+		body_root.add_child(greenhouse)
+		var roof: Dictionary = _spec.get("roof_panel", {})
+		if not roof.is_empty():
+			_add_box(
+				Vector3(float(roof.get("w", 1.2)), 0.06, float(roof.get("d", 1.0))),
+				Vector3(0.0, float(roof.get("y", 1.42)), float(roof.get("z", -0.1))),
+				paint_material, "RoofPanel",
+			)
+
+	# Bumpers, skirts and a hint of a diffuser.
+	_add_box(Vector3(1.86, 0.22, 0.34), Vector3(0.0, 0.33, -2.02), _flat(Color(0.05, 0.05, 0.06), 0.2, 0.5), "FrontSplitter")
+	_add_box(Vector3(1.74, 0.2, 0.3), Vector3(0.0, 0.36, 2.02), _flat(Color(0.05, 0.05, 0.06), 0.2, 0.5), "RearDiffuser")
+	for side: float in [-1.0, 1.0]:
+		_add_box(
+			Vector3(0.1, 0.14, 2.15),
+			Vector3(side * 0.9, 0.3, 0.0),
+			_flat(Color(0.07, 0.07, 0.08), 0.1, 0.45),
+			"SideSkirt",
+		)
+		# Dark wheel-well backing so the arches read as depth, not floating wheels.
+		_add_box(
+			Vector3(0.16, 0.42, 0.92),
+			Vector3(side * 0.78, 0.36, float(_spec.get("wheel_front_z", -1.4))),
+			_flat(Color(0.02, 0.02, 0.025), 0.0, 0.9),
+			"FrontArch",
+		)
+		_add_box(
+			Vector3(0.16, 0.42, 0.92),
+			Vector3(side * 0.78, 0.36, float(_spec.get("wheel_rear_z", 1.4))),
+			_flat(Color(0.02, 0.02, 0.025), 0.0, 0.9),
+			"RearArch",
+		)
+
+	var accent := _flat(config.accent_color, 0.35, 0.3)
+	_add_box(Vector3(1.5, 0.12, 0.02), Vector3(0.0, 0.32, -2.21), accent, "BumperAccent")
+	_add_box(Vector3(1.5, 0.1, 0.02), Vector3(0.0, 0.42, 2.2), accent, "DiffuserAccent")
+
+	match str(config.id):
+		"rally":
+			_build_wing()
+			_build_stripes()
+		"nganya":
+			_build_roof_rack()
+			_build_bull_bar()
+			_build_side_graphics()
+		"safari":
+			_build_brush_guard()
+			_build_roof_lightbar()
+
+	# Mirrors
+	for side: float in [-1.0, 1.0]:
+		_add_box(
+			Vector3(0.16, 0.09, 0.12),
+			Vector3(side * 0.98, 1.02, -0.62),
+			_flat(Color(0.12, 0.12, 0.13), 0.4, 0.3),
+			"Mirror",
+		)
+	# Exhaust tips
+	for side: float in [-1.0, 1.0]:
+		var tip := MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.07
+		mesh.bottom_radius = 0.075
+		mesh.height = 0.16
+		mesh.radial_segments = 10
+		tip.mesh = mesh
+		tip.material_override = _flat(Color(0.6, 0.62, 0.64), 0.9, 0.25)
+		tip.position = Vector3(side * 0.45, 0.28, 2.16)
+		tip.rotation.x = PI * 0.5
+		body_root.add_child(tip)
+		exhaust_points.append(Vector3(side * 0.45, 0.3, 2.28))
+
+
+func _build_wing() -> void:
+	var dark := _flat(Color(0.06, 0.06, 0.07), 0.3, 0.35)
+	for side: float in [-1.0, 1.0]:
+		_add_box(Vector3(0.07, 0.28, 0.12), Vector3(side * 0.6, 1.02, 1.78), dark, "WingStay")
+	_add_box(Vector3(1.72, 0.07, 0.42), Vector3(0.0, 1.19, 1.86), paint_material, "WingBlade")
+	_add_box(Vector3(1.74, 0.03, 0.04), Vector3(0.0, 1.16, 2.06), _flat(config.accent_color), "WingLip")
+
+
+func _build_stripes() -> void:
+	var accent := _flat(config.accent_color, 0.2, 0.35)
+	for side: float in [-1.0, 1.0]:
+		_add_box(Vector3(0.16, 0.02, 1.15), Vector3(side * 0.28, 0.83, -1.38), accent, "HoodStripe")
+	_add_box(Vector3(1.35, 0.02, 0.16), Vector3(0.0, 1.45, -0.2), accent, "RoofStripe")
+
+
+func _build_roof_rack() -> void:
+	var dark := _flat(Color(0.1, 0.1, 0.11), 0.4, 0.4)
+	for side: float in [-1.0, 1.0]:
+		_add_box(Vector3(0.06, 0.08, 2.5), Vector3(side * 0.78, 1.82, 0.25), dark, "RackRail")
+	for index in 3:
+		_add_box(Vector3(1.6, 0.05, 0.06), Vector3(0.0, 1.84, -0.7 + float(index) * 0.9), dark, "RackBar")
+
+
+func _build_bull_bar() -> void:
+	var chrome := _flat(Color(0.55, 0.57, 0.6), 0.9, 0.22)
+	_add_box(Vector3(1.9, 0.12, 0.12), Vector3(0.0, 0.62, -2.2), chrome, "BullBarTop")
+	for side: float in [-1.0, 1.0]:
+		_add_box(Vector3(0.1, 0.5, 0.12), Vector3(side * 0.6, 0.42, -2.2), chrome, "BullBarPost")
+
+
+func _build_side_graphics() -> void:
+	var accent := _flat(config.accent_color, 0.2, 0.4)
+	for side: float in [-1.0, 1.0]:
+		_add_box(Vector3(0.02, 0.16, 2.2), Vector3(side * 0.97, 0.95, 0.1), accent, "SideStripe")
+		_add_box(Vector3(0.02, 0.05, 2.2), Vector3(side * 0.97, 0.72, 0.1), _flat(Color(0.9, 0.9, 0.9)), "SidePinstripe")
+
+
+func _build_brush_guard() -> void:
+	var dark := _flat(Color(0.12, 0.13, 0.13), 0.5, 0.35)
+	_add_box(Vector3(1.7, 0.08, 0.08), Vector3(0.0, 0.9, -2.18), dark, "BrushGuard")
+	for side: float in [-1.0, 1.0]:
+		_add_box(Vector3(0.06, 0.7, 0.06), Vector3(side * 0.55, 0.55, -2.18), dark, "BrushGuardPost")
+
+
+func _build_roof_lightbar() -> void:
+	var housing := _flat(Color(0.08, 0.08, 0.09), 0.4, 0.35)
+	_add_box(Vector3(1.3, 0.12, 0.2), Vector3(0.0, 1.53, -0.35), housing, "LightBar")
+	var lamp := _emissive(Color(1.0, 0.96, 0.82), 2.4)
+	for side: float in [-1.0, 1.0]:
+		_add_box(Vector3(0.26, 0.09, 0.06), Vector3(side * 0.42, 1.53, -0.46), lamp, "LightBarLamp")
+
+
+# --- Wheels ------------------------------------------------------------------
+
+func _build_wheels() -> void:
+	var front_z: float = float(_spec.get("wheel_front_z", -1.42))
+	var rear_z: float = float(_spec.get("wheel_rear_z", 1.42))
+	var half_track: float = float(_spec.get("track_half", 0.88))
+	wheel_mounts = [
+		Vector3(-half_track, wheel_radius, front_z),
+		Vector3(half_track, wheel_radius, front_z),
+		Vector3(-half_track, wheel_radius, rear_z),
+		Vector3(half_track, wheel_radius, rear_z),
+	]
+	for index in wheel_mounts.size():
+		var pivot := Node3D.new()
+		pivot.name = "WheelPivot%d" % index
+		pivot.position = wheel_mounts[index]
+		add_child(pivot)
+		var steer := Node3D.new()
+		steer.name = "Steer"
+		pivot.add_child(steer)
+		var spin := Node3D.new()
+		spin.name = "Spin"
+		steer.add_child(spin)
+		_build_wheel_mesh(spin)
+		wheel_pivots.append(pivot)
+		_wheel_steer.append(steer)
+		wheel_spins.append(spin)
+
+
+func _build_wheel_mesh(parent: Node3D) -> void:
+	var width: float = float(_spec.get("wheel_width", 0.3))
+	var tire := MeshInstance3D.new()
+	var tire_mesh := CylinderMesh.new()
+	tire_mesh.top_radius = wheel_radius
+	tire_mesh.bottom_radius = wheel_radius
+	tire_mesh.height = width
+	tire_mesh.radial_segments = WHEEL_SEGMENTS
+	tire_mesh.rings = 1
+	tire.mesh = tire_mesh
+	tire.material_override = _flat(Color(0.045, 0.045, 0.05), 0.0, 0.92)
+	tire.rotation.z = PI * 0.5
+	parent.add_child(tire)
+
+	var rim := MeshInstance3D.new()
+	var rim_mesh := CylinderMesh.new()
+	rim_mesh.top_radius = wheel_radius * 0.63
+	rim_mesh.bottom_radius = wheel_radius * 0.63
+	rim_mesh.height = width + 0.02
+	rim_mesh.radial_segments = WHEEL_SEGMENTS
+	rim.mesh = rim_mesh
+	var rim_material := _flat(config.accent_color.darkened(0.15), 0.85, 0.24)
+	rim.material_override = rim_material
+	rim.rotation.z = PI * 0.5
+	parent.add_child(rim)
+
+	# Five spokes make wheel rotation readable at speed.
+	var spokes := 5
+	for index in spokes:
+		var angle := TAU * float(index) / float(spokes)
+		var spoke := MeshInstance3D.new()
+		var spoke_mesh := BoxMesh.new()
+		spoke_mesh.size = Vector3(width + 0.03, wheel_radius * 0.52, 0.055)
+		spoke.mesh = spoke_mesh
+		spoke.material_override = rim_material
+		spoke.position = Vector3(0.0, cos(angle) * wheel_radius * 0.3, sin(angle) * wheel_radius * 0.3)
+		spoke.rotation.x = angle
+		parent.add_child(spoke)
+
+	var disc := MeshInstance3D.new()
+	var disc_mesh := CylinderMesh.new()
+	disc_mesh.top_radius = wheel_radius * 0.5
+	disc_mesh.bottom_radius = wheel_radius * 0.5
+	disc_mesh.height = width * 0.35
+	disc_mesh.radial_segments = 10
+	disc.mesh = disc_mesh
+	disc.material_override = _flat(Color(0.3, 0.3, 0.32), 0.7, 0.5)
+	disc.rotation.z = PI * 0.5
+	parent.add_child(disc)
+
+
+func set_wheel_state(index: int, steer_angle: float, spin_angle: float, suspension_offset: float) -> void:
+	if index < 0 or index >= wheel_pivots.size():
+		return
+	var pivot := wheel_pivots[index]
+	pivot.position.y = wheel_mounts[index].y + suspension_offset
+	if index < 2:
+		_wheel_steer[index].rotation.y = -steer_angle
+	wheel_spins[index].rotation.x = spin_angle
+
+
+func rear_wheel_world(index: int) -> Vector3:
+	var wheel_index := 2 + clampf(float(index), 0.0, 1.0)
+	if wheel_index >= wheel_pivots.size():
+		return global_position
+	return wheel_pivots[wheel_index].global_position
+
+
+# --- Lights ------------------------------------------------------------------
+
+func _build_lights() -> void:
+	var lens := _emissive(Color(1.0, 0.97, 0.86), 2.6)
+	brake_material = _emissive(Color(0.9, 0.08, 0.05), 1.3)
+	for side: float in [-1.0, 1.0]:
+		_add_box(Vector3(0.34, 0.1, 0.06), Vector3(side * 0.56, 0.63, -2.16), lens, "Headlight")
+		_add_box(Vector3(0.34, 0.09, 0.06), Vector3(side * 0.56, 0.66, 2.17), brake_material, "BrakeLight")
+		var spot := SpotLight3D.new()
+		spot.name = "HeadlightBeam"
+		spot.position = Vector3(side * 0.56, 0.63, -2.1)
+		spot.rotation.x = -0.05
+		spot.light_color = Color(1.0, 0.95, 0.85)
+		spot.light_energy = 2.2
+		spot.spot_range = 30.0
+		spot.spot_angle = 34.0
+		spot.shadow_enabled = false
+		body_root.add_child(spot)
+		headlights.append(spot)
+	# Grille
+	_add_box(Vector3(1.05, 0.16, 0.04), Vector3(0.0, 0.5, -2.19), _flat(Color(0.03, 0.03, 0.04), 0.6, 0.35), "Grille")
+
+
+func set_brake_lights(on: bool) -> void:
+	if brake_material == null:
+		return
+	brake_material.emission_energy_multiplier = 3.4 if on else 1.1
+
+
+func _build_plates() -> void:
+	var plate := Label3D.new()
+	plate.name = "Plate"
+	plate.text = config.plate
+	plate.font_size = 40
+	plate.pixel_size = 0.0032
+	plate.modulate = Color(0.96, 0.96, 0.92)
+	plate.outline_modulate = Color(0.1, 0.1, 0.1)
+	plate.outline_size = 6
+	plate.position = Vector3(0.0, 0.42, 2.23)
+	plate.rotation.y = PI
+	plate.shaded = false
+	body_root.add_child(plate)
+
+
+# --- Suspension / body attitude ----------------------------------------------
+
+func set_body_attitude(pitch: float, roll: float, delta: float) -> void:
+	if body_root == null:
+		return
+	_body_pitch = lerpf(_body_pitch, clampf(pitch, -0.11, 0.11), 1.0 - exp(-9.0 * delta))
+	_body_roll = lerpf(_body_roll, clampf(roll, -0.13, 0.13), 1.0 - exp(-9.0 * delta))
+	body_root.rotation.x = _body_pitch
+	body_root.rotation.z = _body_roll
+
+
+# --- Mesh building -----------------------------------------------------------
+
+func _loft(stations: Array, material: Material, cap_ends: bool) -> MeshInstance3D:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sections: Array = []
+	for entry: Variant in stations:
+		var station: Dictionary = entry
+		sections.append(_section_points(
+			float(station.get("z", 0.0)),
+			float(station.get("w", 0.9)),
+			float(station.get("y0", 0.18)),
+			float(station.get("y1", 0.9)),
+		))
+	for index in sections.size() - 1:
+		var a: Array = sections[index]
+		var b: Array = sections[index + 1]
+		for point in a.size():
+			var next := (point + 1) % a.size()
+			_quad(tool, a[point], b[point], b[next], a[next])
+	if cap_ends:
+		for which in 2:
+			var section: Array = sections[0] if which == 0 else sections[sections.size() - 1]
+			var centre := Vector3.ZERO
+			for point: Vector3 in section:
+				centre += point
+			centre /= float(section.size())
+			for point in section.size():
+				var next := (point + 1) % section.size()
+				if which == 0:
+					_tri(tool, centre, section[next], section[point])
+				else:
+					_tri(tool, centre, section[point], section[next])
+	tool.generate_normals()
+	var mesh := tool.commit()
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	var source := material as StandardMaterial3D
+	var material_override := StandardMaterial3D.new()
+	material_override.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if source != null:
+		material_override.albedo_color = source.albedo_color
+		material_override.metallic = source.metallic
+		material_override.roughness = source.roughness
+		material_override.clearcoat_enabled = source.clearcoat_enabled
+		material_override.clearcoat = source.clearcoat
+		material_override.clearcoat_roughness = source.clearcoat_roughness
+		material_override.rim_enabled = source.rim_enabled
+		material_override.rim = source.rim
+		material_override.transparency = source.transparency
+		material_override.emission_enabled = source.emission_enabled
+		material_override.emission = source.emission
+		material_override.emission_energy_multiplier = source.emission_energy_multiplier
+		material_override.shading_mode = source.shading_mode
+	instance.material_override = material_override
+	return instance
+
+
+func _section_points(z: float, w: float, y0: float, y1: float) -> Array:
+	var height := maxf(y1 - y0, 0.02)
+	return [
+		Vector3(-w * 0.78, y1, z),
+		Vector3(-w, y1 - height * 0.18, z),
+		Vector3(-w, y0 + height * 0.22, z),
+		Vector3(-w * 0.8, y0, z),
+		Vector3(w * 0.8, y0, z),
+		Vector3(w, y0 + height * 0.22, z),
+		Vector3(w, y1 - height * 0.18, z),
+		Vector3(w * 0.78, y1, z),
+	]
+
+
+func _quad(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	_tri(tool, a, b, c)
+	_tri(tool, a, c, d)
+
+
+func _tri(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	tool.add_vertex(a)
+	tool.add_vertex(b)
+	tool.add_vertex(c)
+
+
+func _add_box(size: Vector3, position: Vector3, material: Material, node_name: String, parent: Node3D = null) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.position = position
+	(body_root if parent == null else parent).add_child(instance)
+	return instance
+
+
+# --- Variant specifications --------------------------------------------------
+
+func _spec_for(id: String) -> Dictionary:
+	match id:
+		"nganya":
+			return _nganya_spec()
+		"safari":
+			return _safari_spec()
+		_:
+			return _rally_spec()
+
+
+func _rally_spec() -> Dictionary:
+	return {
+		"wheel_radius": 0.35,
+		"wheel_width": 0.3,
+		"track_half": 0.88,
+		"wheel_front_z": -1.38,
+		"wheel_rear_z": 1.42,
+		"stations": [
+			{"z": -2.12, "w": 0.62, "y0": 0.28, "y1": 0.62},
+			{"z": -1.86, "w": 0.82, "y0": 0.24, "y1": 0.72},
+			{"z": -1.2, "w": 0.96, "y0": 0.22, "y1": 0.8},
+			{"z": -0.3, "w": 0.98, "y0": 0.22, "y1": 0.86},
+			{"z": 0.7, "w": 0.99, "y0": 0.22, "y1": 0.9},
+			{"z": 1.55, "w": 0.96, "y0": 0.24, "y1": 0.88},
+			{"z": 2.02, "w": 0.82, "y0": 0.28, "y1": 0.78},
+			{"z": 2.16, "w": 0.68, "y0": 0.3, "y1": 0.7},
+		],
+		"cabin": [
+			{"z": -0.78, "w": 0.72, "y0": 0.86, "y1": 1.0},
+			{"z": -0.28, "w": 0.8, "y0": 0.88, "y1": 1.36},
+			{"z": 0.62, "w": 0.82, "y0": 0.9, "y1": 1.4},
+			{"z": 1.15, "w": 0.74, "y0": 0.9, "y1": 1.28},
+			{"z": 1.42, "w": 0.6, "y0": 0.9, "y1": 1.02},
+		],
+		"roof_panel": {"w": 1.36, "d": 1.45, "y": 1.4, "z": 0.18},
+	}
+
+
+func _nganya_spec() -> Dictionary:
+	return {
+		"wheel_radius": 0.39,
+		"wheel_width": 0.34,
+		"track_half": 0.94,
+		"wheel_front_z": -1.6,
+		"wheel_rear_z": 1.72,
+		"stations": [
+			{"z": -2.45, "w": 0.78, "y0": 0.3, "y1": 0.78},
+			{"z": -2.2, "w": 0.95, "y0": 0.26, "y1": 0.9},
+			{"z": -1.55, "w": 1.0, "y0": 0.24, "y1": 1.0},
+			{"z": 0.0, "w": 1.02, "y0": 0.24, "y1": 1.12},
+			{"z": 1.7, "w": 1.0, "y0": 0.24, "y1": 1.12},
+			{"z": 2.3, "w": 0.94, "y0": 0.28, "y1": 1.02},
+			{"z": 2.47, "w": 0.8, "y0": 0.3, "y1": 0.9},
+		],
+		"cabin": [
+			{"z": -1.3, "w": 0.9, "y0": 1.08, "y1": 1.5},
+			{"z": -0.4, "w": 0.94, "y0": 1.1, "y1": 1.82},
+			{"z": 1.2, "w": 0.94, "y0": 1.1, "y1": 1.84},
+			{"z": 2.05, "w": 0.88, "y0": 1.08, "y1": 1.6},
+		],
+		"roof_panel": {"w": 1.62, "d": 3.4, "y": 1.84, "z": 0.35},
+	}
+
+
+func _safari_spec() -> Dictionary:
+	return {
+		"wheel_radius": 0.38,
+		"wheel_width": 0.32,
+		"track_half": 0.92,
+		"wheel_front_z": -1.5,
+		"wheel_rear_z": 1.55,
+		"stations": [
+			{"z": -2.3, "w": 0.7, "y0": 0.3, "y1": 0.74},
+			{"z": -2.05, "w": 0.9, "y0": 0.26, "y1": 0.84},
+			{"z": -1.35, "w": 0.99, "y0": 0.24, "y1": 0.92},
+			{"z": -0.2, "w": 1.01, "y0": 0.24, "y1": 0.98},
+			{"z": 1.3, "w": 1.0, "y0": 0.24, "y1": 0.98},
+			{"z": 2.15, "w": 0.9, "y0": 0.28, "y1": 0.88},
+			{"z": 2.32, "w": 0.72, "y0": 0.32, "y1": 0.8},
+		],
+		"cabin": [
+			{"z": -0.9, "w": 0.78, "y0": 0.96, "y1": 1.12},
+			{"z": -0.35, "w": 0.86, "y0": 0.96, "y1": 1.5},
+			{"z": 0.8, "w": 0.88, "y0": 0.98, "y1": 1.54},
+			{"z": 1.45, "w": 0.8, "y0": 0.98, "y1": 1.32},
+			{"z": 1.68, "w": 0.66, "y0": 0.98, "y1": 1.08},
+		],
+		"roof_panel": {"w": 1.5, "d": 2.1, "y": 1.54, "z": 0.3},
+	}

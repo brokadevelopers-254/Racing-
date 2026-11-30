@@ -18,6 +18,10 @@ var _state := GameState.new()
 func _ready() -> void:
 	# Let the pause menu and UI run while the tree is paused.
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Honour the player's 30/60 target before the first frame; SaveManager is
+	# ready before this autoload, SettingsManager is not.
+	var target := int(SaveManager.setting("target_fps", 60))
+	Engine.max_fps = target if target in [30, 60, 120] else 60
 
 
 func current_state() -> GameState.State:

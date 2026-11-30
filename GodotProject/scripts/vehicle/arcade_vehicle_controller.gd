@@ -1,147 +1,255 @@
 class_name ArcadeVehicleController
 extends CharacterBody3D
 
-## Custom arcade vehicle controller (CharacterBody3D path).
+## Gate 2 player vehicle: CharacterBody3D motion, the pure VehicleDynamics
+## handling model, nitro, drift scoring, raycast suspension presentation and
+## runtime-built stylized art. No rigid-body addon and no external dependency.
 ##
-## Gate 1 provides the drivable skeleton and data-driven force budget. Handling
-## feel, suspension raycasts, tire slip curves and device tuning are Gate 2 work:
-## nothing here is claimed as tuned. All per-car numbers come from VehicleConfig.
+## Motion ownership is split deliberately:
+##   * VehicleDynamics integrates planar velocity and heading from the inputs.
+##   * CharacterBody3D.move_and_slide() resolves collisions, walls and slopes.
+##   * After the move the model is re-synchronised with the actual body
+##     velocity, so a wall impact removes the same energy from the model.
+## Because of this, the handling suite can integrate VehicleDynamics on its own
+## and measure the same numbers the car produces in the scene.
 
 signal telemetry_changed(telemetry: Dictionary)
-signal impacted(speed_kmh: float)
+signal impacted(speed_kmh: float, severity: float)
+signal drift_started
+signal drift_banked(points: int, multiplier: float, total: int)
+signal drift_cancelled(points_lost: int)
 
 const GRAVITY := 9.8
-const REVERSE_ACCEL := 7.0
-const MAX_REVERSE_MPS := 8.0
 const GEAR_THRESHOLDS: Array[float] = [7.0, 13.0, 20.0, 28.0, 37.0, 48.0]
+const SUSPENSION_RAY_UP := 0.3
+const SUSPENSION_RAY_DOWN := 0.82
+const MAX_SUSPENSION_OFFSET := 0.2
 
 @export var config: VehicleConfig
 @export var controls_enabled: bool = true
 
+var dynamics := VehicleDynamics.new()
 var nitro := NitroController.new()
+var drift := DriftSystem.new()
+var visual: StylizedVehicle
+var effects: VehicleEffects
+
 var speed_mps: float = 0.0
 var speed_kmh: float = 0.0
 var gear: String = "N"
 var rpm: float = 900.0
 var is_drifting: bool = false
 var steering_input: float = 0.0
+var throttle_input: float = 0.0
+var brake_input: float = 0.0
 
-var _telemetry_accumulator: float = 0.0
-var _wheel_nodes: Array[Node3D] = []
+var _steer_target: float = 0.0
+var _throttle_target: float = 0.0
+var _brake_target: float = 0.0
+var _wheel_spin: float = 0.0
+var _suspension: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _telemetry_timer: float = 0.0
+var _last_slip: float = 0.0
+var _shake_supplier: Callable
 
 
 func _ready() -> void:
 	add_to_group("player_vehicle")
-	for child: Node in get_children():
-		if child.name == "Wheels":
-			for wheel: Node in child.get_children():
-				if wheel is Node3D:
-					_wheel_nodes.append(wheel)
+	floor_snap_length = 0.4
 	if config != null:
-		_apply_nitro_config()
+		_apply_config()
+	drift.drift_started.connect(func() -> void: drift_started.emit())
+	drift.drift_banked.connect(func(points: int, multiplier: float, total: int) -> void:
+		drift_banked.emit(points, multiplier, total))
+	drift.drift_cancelled.connect(func(lost: int) -> void: drift_cancelled.emit(lost))
 
 
 func set_config(new_config: VehicleConfig) -> void:
 	config = new_config
-	_apply_nitro_config()
+	if is_inside_tree():
+		_apply_config()
 
 
-func _apply_nitro_config() -> void:
+func _apply_config() -> void:
 	if config == null:
 		return
+	dynamics.setup(config)
 	nitro = NitroController.new(
 		config.nitro_duration_seconds,
 		config.nitro_recharge_seconds,
 		config.nitro_multiplier,
 	)
+	_build_visual()
+
+
+func _build_visual() -> void:
+	if is_instance_valid(visual):
+		visual.queue_free()
+	if is_instance_valid(effects):
+		effects.queue_free()
+	visual = StylizedVehicle.new()
+	visual.name = "CarVisual"
+	add_child(visual)
+	visual.build(config)
+	effects = VehicleEffects.new()
+	effects.name = "Effects"
+	add_child(effects)
+	effects.setup(visual)
 
 
 func set_controls_enabled(enabled: bool) -> void:
 	controls_enabled = enabled
 	if not enabled:
 		steering_input = 0.0
+		throttle_input = 0.0
+		brake_input = 0.0
+		_steer_target = 0.0
+		_throttle_target = 0.0
+		_brake_target = 0.0
+		dynamics.steer_input = 0.0
 
 
 func recover_to_track(track: Dictionary, target: Vector3) -> void:
 	var pose := VehicleRecovery.nearest_street_pose(track, global_position, target)
 	global_position = Vector3(float(pose.x), 0.4, float(pose.z))
+	dynamics.place(global_position, float(pose.heading_rad))
 	rotation.y = -float(pose.heading_rad)
 	velocity = Vector3.ZERO
 	speed_mps = 0.0
+	speed_kmh = 0.0
+	nitro.reset()
+	drift.abort()
+	if effects != null:
+		effects.clear()
 
 
 func _physics_process(delta: float) -> void:
 	if config == null:
 		return
 	var dt := clampf(delta, 0.0, 0.05)
-	var throttle := _action_strength("accelerate")
-	var brake := _action_strength("brake")
-	var steer_target := _action_strength("steer_right") - _action_strength("steer_left")
-	var handbrake := _action_strength("handbrake") > 0.1
-	var boost_requested := _action_strength("nitro") > 0.1
+	_read_inputs(dt)
+	nitro.tick(dt, Input.is_action_pressed("nitro") and controls_enabled)
+	var grounded := is_on_floor()
 
-	if not controls_enabled:
-		throttle = 0.0
-		brake = 0.0
-		steer_target = 0.0
-		handbrake = false
-		boost_requested = false
-
-	nitro.tick(dt, boost_requested)
-
-	if not is_on_floor():
-		velocity.y -= GRAVITY * dt
-	else:
+	# Hand the body's post-collision velocity to the model, advance it, then
+	# hand the model's velocity back to the body.
+	dynamics.velocity = Vector3(velocity.x, 0.0, velocity.z)
+	var diagnostics := dynamics.step(
+		dt,
+		_throttle_target,
+		_brake_target,
+		_steer_target,
+		Input.is_action_pressed("handbrake") and controls_enabled,
+		nitro.is_active(),
+		1.0 if grounded else 0.0,
+	)
+	steering_input = dynamics.steer_input
+	rotation.y = -dynamics.heading_rad
+	velocity.x = dynamics.velocity.x
+	velocity.z = dynamics.velocity.z
+	if grounded:
 		velocity.y = 0.0
+	else:
+		velocity.y -= GRAVITY * dt
 
-	var forward := -global_transform.basis.z
-	var right := global_transform.basis.x
-	speed_mps = velocity.dot(forward)
-	var max_speed := config.max_speed_mps * nitro.speed_multiplier()
-
-	if throttle > 0.01 and speed_mps < max_speed:
-		var engine := config.engine_force_n / maxf(config.mass_kg, 1.0)
-		velocity += forward * engine * throttle * dt
-	if brake > 0.01:
-		if speed_mps > 1.0:
-			velocity -= forward * (config.brake_force_n / maxf(config.mass_kg, 1.0)) * brake * dt
-		else:
-			velocity -= forward * REVERSE_ACCEL * brake * dt
-
-	# Steering scales with speed so a parked car cannot pivot on the spot.
-	var speed_factor := clampf(absf(speed_mps) / 6.0, 0.0, 1.0)
-	steering_input = move_toward(steering_input, steer_target, 8.0 * dt)
-	var yaw_rate := config.max_steer_rate_rad * steering_input * speed_factor
-	if handbrake:
-		yaw_rate *= 1.35
-	rotate_y(-yaw_rate * dt)
-
-	# Lateral grip damping plus drag. Downforce slightly increases grip with speed.
-	var grip := config.lateral_grip * (0.55 if handbrake else 1.0)
-	grip *= 1.0 + clampf(absf(speed_mps) / maxf(config.max_speed_mps, 1.0), 0.0, 1.0) * config.downforce * 0.15
-	var lateral := velocity.dot(right)
-	velocity -= right * lateral * clampf(grip * dt, 0.0, 1.0)
-	if throttle < 0.01 and brake < 0.01:
-		velocity.x *= exp(-0.7 * dt)
-		velocity.z *= exp(-0.7 * dt)
-
-	# Speed clamps: forward cap, gentle reverse cap.
-	var clamped_forward := velocity.dot(forward)
-	if clamped_forward > max_speed:
-		velocity -= forward * (clamped_forward - max_speed)
-	elif clamped_forward < -MAX_REVERSE_MPS:
-		velocity -= forward * (clamped_forward + MAX_REVERSE_MPS)
-
-	var before := velocity.length()
+	var intended := Vector3(velocity.x, 0.0, velocity.z)
 	move_and_slide()
-	speed_mps = velocity.dot(-global_transform.basis.z)
-	speed_kmh = absf(speed_mps) * 3.6
-	is_drifting = handbrake and speed_kmh > 35.0
-	if is_on_wall() and before > 8.0:
-		impacted.emit(before * 3.6)
-
+	var actual := Vector3(velocity.x, 0.0, velocity.z)
+	var severity := 0.0
+	if intended.length() > 3.0:
+		severity = clampf((intended - actual).length() / maxf(intended.length(), 6.0), 0.0, 1.0)
+	if severity > 0.3:
+		dynamics.absorb_collision(actual, severity)
+		drift.impact(severity)
+		impacted.emit(intended.length() * 3.6, severity)
+		if _shake_supplier.is_valid():
+			_shake_supplier.call(clampf(0.25 + severity * 0.75, 0.0, 1.0))
+	else:
+		dynamics.sync_from_velocity(actual)
+	_update_readouts()
+	_update_drift(dt)
+	_update_suspension(dt, grounded)
 	_update_drivetrain(dt)
-	_animate_wheels(dt)
+	_update_effects(grounded)
+	_emit_telemetry(dt)
+
+
+func set_shake_supplier(supplier: Callable) -> void:
+	_shake_supplier = supplier
+
+
+func _read_inputs(dt: float) -> void:
+	if not controls_enabled:
+		_throttle_target = 0.0
+		_brake_target = 0.0
+		_steer_target = 0.0
+		return
+	var sensitivity := 1.0
+	var settings := get_node_or_null("/root/SettingsManager")
+	if settings != null:
+		sensitivity = float(settings.call("steering_sensitivity"))
+	_throttle_target = move_toward(_throttle_target, _action("accelerate"), 4.5 * dt)
+	_brake_target = move_toward(_brake_target, _action("brake"), 6.0 * dt)
+	var steer := (_action("steer_right") - _action("steer_left")) * sensitivity
+	_steer_target = clampf(steer, -1.0, 1.0)
+
+
+func _update_readouts() -> void:
+	var forward := dynamics.forward_vector()
+	var right := dynamics.right_vector()
+	speed_mps = velocity.dot(forward)
+	speed_kmh = absf(speed_mps) * 3.6
+	_last_slip = rad_to_deg(atan2(velocity.dot(right), maxf(absf(speed_mps), 2.0)))
+	dynamics.forward_speed = speed_mps
+	dynamics.lateral_speed = velocity.dot(right)
+	dynamics.slip_angle_deg = _last_slip
+	dynamics.is_sliding = absf(_last_slip) > 7.5 and speed_kmh > 26.0
+	is_drifting = drift.active
+
+
+func _update_drift(dt: float) -> void:
+	drift.tick(dt, _last_slip, absf(speed_mps), is_on_floor())
+
+
+func _update_suspension(dt: float, grounded: bool) -> void:
+	if visual == null:
+		return
+	var settled: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	if grounded:
+		var space := get_world_3d().direct_space_state
+		for index in visual.wheel_mounts.size():
+			var mount := visual.wheel_pivots[index].global_position
+			var from := mount + Vector3.UP * SUSPENSION_RAY_UP
+			var to := from - Vector3.UP * SUSPENSION_RAY_DOWN
+			var query := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
+			var hit := space.intersect_ray(query)
+			if not hit.is_empty():
+				var distance := from.y - float(hit.position.y)
+				var rest := visual.wheel_radius + SUSPENSION_RAY_UP
+				settled[index] = clampf(rest - distance, -MAX_SUSPENSION_OFFSET, MAX_SUSPENSION_OFFSET)
+	_suspension = settled
+
+	var travel_scale := 0.55
+	for index in visual.wheel_mounts.size():
+		visual.set_wheel_state(index, dynamics.steer_angle_rad, _wheel_spin, _suspension[index] * travel_scale)
+
+	# Body attitude: front lift raises the nose, right lift rolls onto the left.
+	var front := (_suspension[0] + _suspension[1]) * 0.5
+	var rear := (_suspension[2] + _suspension[3]) * 0.5
+	var left := (_suspension[0] + _suspension[2]) * 0.5
+	var right := (_suspension[1] + _suspension[3]) * 0.5
+	var pitch := (front - rear) * 0.35 - dynamics.last_longitudinal_accel * 0.0045
+	var roll := (right - left) * 0.42 - dynamics.yaw_rate * absf(speed_mps) * 0.006
+	visual.set_body_attitude(pitch, roll, dt)
+
+	if grounded:
+		var spin_rate := speed_mps / maxf(visual.wheel_radius, 0.1)
+		var rear_locked := Input.is_action_pressed("handbrake") and absf(speed_mps) > 2.0
+		_wheel_spin += spin_rate * dt
+		if rear_locked:
+			# Rear wheels lock under the handbrake; visual spin is frozen while
+			# the skid marks keep moving under the car.
+			pass
 
 
 func _update_drivetrain(dt: float) -> void:
@@ -156,32 +264,48 @@ func _update_drivetrain(dt: float) -> void:
 			if abs_speed >= GEAR_THRESHOLDS[index]:
 				gear = str(index + 2)
 	var ratio := clampf(abs_speed / maxf(config.max_speed_mps, 1.0), 0.0, 1.0)
-	rpm = lerpf(900.0, 7800.0, ratio)
+	var target_rpm := lerpf(900.0, 7800.0, ratio)
 	if nitro.is_active():
-		rpm = minf(8500.0, rpm + 500.0)
-
-	_telemetry_accumulator += dt
-	if _telemetry_accumulator >= 0.1:
-		_telemetry_accumulator = 0.0
-		telemetry_changed.emit({
-			"speed_kmh": speed_kmh,
-			"gear": gear,
-			"rpm": rpm,
-			"nitro_charge": nitro.charge(),
-			"is_boosting": nitro.is_active(),
-			"is_drifting": is_drifting,
-		})
+		target_rpm = minf(8500.0, target_rpm + 500.0)
+	rpm = lerpf(rpm, target_rpm, clampf(dt * 8.0, 0.0, 1.0))
+	_telemetry_timer += dt
 
 
-func _animate_wheels(dt: float) -> void:
-	if _wheel_nodes.is_empty():
+func _update_effects(grounded: bool) -> void:
+	if effects == null:
 		return
-	var spin := speed_mps / 0.34 * dt
-	for wheel: Node3D in _wheel_nodes:
-		wheel.rotate_x(spin)
+	effects.update_effects(
+		_last_slip,
+		absf(speed_mps),
+		grounded,
+		Input.is_action_pressed("handbrake") and controls_enabled,
+		nitro.is_active(),
+		_brake_target > 0.15 or (speed_mps > 1.0 and _brake_target > 0.05),
+		dynamics.wheelspin,
+	)
 
 
-func _action_strength(action: StringName) -> float:
+func _emit_telemetry(dt: float) -> void:
+	if _telemetry_timer < 0.08:
+		return
+	_telemetry_timer = 0.0
+	telemetry_changed.emit({
+		"speed_kmh": speed_kmh,
+		"gear": gear,
+		"rpm": rpm,
+		"nitro_charge": nitro.charge(),
+		"is_boosting": nitro.is_active(),
+		"is_drifting": is_drifting,
+		"drift_score": drift.displayed_score,
+		"drift_combo": drift.combo,
+		"drift_total": drift.banked_total,
+		"slip_deg": _last_slip,
+		"steer": dynamics.steer_input,
+		"wheelspin": dynamics.wheelspin,
+	})
+
+
+func _action(action: StringName) -> float:
 	if not InputMap.has_action(action):
 		return 0.0
 	return Input.get_action_strength(action)

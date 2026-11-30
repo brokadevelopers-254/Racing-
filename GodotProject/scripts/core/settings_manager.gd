@@ -40,6 +40,19 @@ func auto_drive() -> bool:
 	return bool(_values.get("auto_drive", false))
 
 
+func fps_target() -> int:
+	return int(_values.get("target_fps", 60))
+
+
+func set_fps_target(fps: int) -> void:
+	set_value("target_fps", 30 if fps <= 30 else 60)
+	Engine.max_fps = fps_target()
+
+
+func show_performance_overlay() -> bool:
+	return bool(_values.get("show_performance_overlay", false))
+
+
 func tilt_steering() -> bool:
 	return bool(_values.get("tilt_steering", false))
 

@@ -31,6 +31,8 @@ static func default_document() -> Dictionary:
 			"auto_drive": false,
 			"tilt_steering": false,
 			"control_opacity": 0.75,
+			"target_fps": 60,
+			"show_performance_overlay": false,
 		},
 		"ghost": {},
 	}
@@ -96,8 +98,11 @@ static func _sanitize_setting(key: String, raw: Variant, fallback: Variant) -> V
 			if not is_finite(opacity):
 				return fallback
 			return clampf(opacity, 0.25, 1.0)
-		"auto_drive", "tilt_steering":
+		"auto_drive", "tilt_steering", "show_performance_overlay":
 			return raw if raw is bool else fallback
+		"target_fps":
+			var fps := int(raw)
+			return fps if fps in [30, 60, 120] else fallback
 		_:
 			return fallback
 

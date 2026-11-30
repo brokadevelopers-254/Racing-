@@ -1,10 +1,17 @@
 class_name MobileControls
 extends Control
 
-## Large multi-touch driving controls drawn directly on a Control. Each finger is
-## tracked by device index and mapped to at most one action, so steering +
-## throttle + nitro work together. All held actions are released on pause, focus
-## loss or visibility change, so a control can never remain stuck.
+## Gate 2 landscape touch HUD.
+##
+## Left thumb: analog steering pad (drag anywhere in the left half, spring back
+## to centre). Right thumb: accelerator, brake, handbrake and nitro, laid out so
+## all four are reachable without moving the hand. Every finger is tracked by
+## device index and owns at most one control, which makes simultaneous
+## steer + throttle + nitro + handbrake work.
+##
+## Mouse input is accepted too, so the same layout can be exercised on desktop.
+## Rects are recomputed from the viewport and safe area on resize, and the whole
+## layout is covered by an automated test across common phone aspect ratios.
 
 signal pause_requested
 
@@ -16,12 +23,21 @@ const ACTIONS: Dictionary = {
 	"steer_left": "<",
 	"steer_right": ">",
 }
+const STEER_DEADZONE := 0.12
+const MIN_TOUCH_PX := 66.0
+const PAD_RADIUS_RATIO := 0.19
 
-@export var opacity: float = 0.75
+@export var opacity: float = 0.78
 
 var _touch_actions: Dictionary = {}
 var _action_owners: Dictionary = {}
 var _rects: Dictionary = {}
+var _steer_center := Vector2.ZERO
+var _steer_touch := -1
+var _steer_radius := 100.0
+var _steer_value := 0.0
+var _steer_fade := 0.0
+var _pressed_visual: Dictionary = {}
 
 
 func _ready() -> void:
@@ -37,18 +53,55 @@ func _notification(what: int) -> void:
 			release_all()
 
 
+## Pure layout maths, independent of the node, so placement can be tested for
+## every phone aspect ratio in the headless suite.
+static func compute_layout(view: Vector2, safe: Rect2, narrow: bool = false) -> Dictionary:
+	if safe.size.x <= 1.0 or safe.size.y <= 1.0:
+		safe = Rect2(Vector2.ZERO, view)
+	var inset := clampf(minf(view.x, view.y) * 0.035, 12.0, 40.0)
+	var left := safe.position.x + inset
+	var right := safe.position.x + safe.size.x - inset
+	var bottom := safe.position.y + safe.size.y - inset
+
+	var short_side := minf(view.x, view.y)
+	var pedal_size := clampf(short_side * 0.19, MIN_TOUCH_PX, 132.0)
+	var small_size := clampf(short_side * 0.145, MIN_TOUCH_PX, 100.0)
+	var steer_radius := clampf(short_side * PAD_RADIUS_RATIO, 96.0, 190.0)
+	var steer_center := Vector2(left + steer_radius * 0.86, bottom - steer_radius * 0.86)
+
+	var rects: Dictionary = {}
+	rects["accelerate"] = _circle_rect(right - pedal_size * 0.52, bottom - pedal_size * 0.52, pedal_size)
+	rects["brake"] = _circle_rect(right - pedal_size * 1.62, bottom - pedal_size * 0.55, small_size + 6.0)
+	rects["nitro"] = _circle_rect(right - pedal_size * 0.55, bottom - pedal_size * 1.75, small_size)
+	rects["handbrake"] = _circle_rect(right - pedal_size * 1.7, bottom - pedal_size * 1.78, small_size)
+	# Keep the nitro bar (bottom centre) clear on narrow screens.
+	if narrow:
+		rects["handbrake"] = _circle_rect(right - pedal_size * 1.82, bottom - pedal_size * 1.9, small_size - 6.0)
+	return {"rects": rects, "steer_center": steer_center, "steer_radius": steer_radius}
+
+
+static func _circle_rect(center_x: float, center_y: float, diameter: float) -> Rect2:
+	var centre := Vector2(center_x, center_y)
+	return Rect2(centre - Vector2(diameter, diameter) * 0.5, Vector2(diameter, diameter))
+
+
 func _layout() -> void:
-	var size := get_viewport_rect().size
-	var inset := minf(size.x, size.y) * 0.045
-	var pedal := Vector2(size.x * 0.15, minf(size.y * 0.16, 150.0))
-	var steer := Vector2(size.x * 0.11, minf(size.y * 0.15, 140.0))
-	var bottom := size.y - inset
-	_rects["accelerate"] = Rect2(Vector2(size.x - inset - pedal.x, bottom - pedal.y), pedal)
-	_rects["brake"] = Rect2(Vector2(size.x - inset - pedal.x * 2.2, bottom - pedal.y), pedal)
-	_rects["nitro"] = Rect2(Vector2(size.x - inset - pedal.x, bottom - pedal.y * 2.25), pedal * Vector2(0.8, 0.6))
-	_rects["handbrake"] = Rect2(Vector2(size.x - inset - pedal.x * 2.2, bottom - pedal.y * 2.25), pedal * Vector2(0.8, 0.6))
-	_rects["steer_left"] = Rect2(Vector2(inset, bottom - steer.y), steer)
-	_rects["steer_right"] = Rect2(Vector2(inset + steer.x * 1.15, bottom - steer.y), steer)
+	var view: Vector2 = size if size.x > 10.0 else get_viewport_rect().size
+	var safe := Rect2(Vector2.ZERO, view)
+	var display_safe := DisplayServer.get_display_safe_area()
+	if display_safe.size.x > 0 and display_safe.size.y > 0:
+		# Convert the Android safe-area rect into this Control's coordinates.
+		var window_size := Vector2(DisplayServer.window_get_size())
+		if window_size.x > 0.0 and window_size.y > 0.0:
+			var ratio: Vector2 = view / window_size
+			safe = Rect2(Vector2(display_safe.position) * ratio, Vector2(display_safe.size) * ratio)
+
+	var narrow := view.x / maxf(view.y, 1.0) < 1.7
+	var layout := compute_layout(view, safe, narrow)
+	_rects = layout["rects"]
+	_steer_center = layout["steer_center"]
+	_steer_radius = float(layout["steer_radius"])
+	_pressed_visual.clear()
 	queue_redraw()
 
 
@@ -63,32 +116,77 @@ func _input(event: InputEvent) -> void:
 			_release(touch.index)
 	elif event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
-		if _touch_actions.has(drag.index):
+		if drag.index == _steer_touch:
+			_update_steer(drag.position)
+		elif _touch_actions.has(drag.index):
 			var action: String = _touch_actions[drag.index]
-			if not (_rects[action] as Rect2).has_point(drag.position):
+			if not (_rects[action] as Rect2).grow(24.0).has_point(drag.position):
 				_release(drag.index)
+	elif event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		if mouse.button_index == MOUSE_BUTTON_LEFT:
+			if mouse.pressed:
+				_press(1000, mouse.position)
+			else:
+				_release(1000)
 
 
 func _press(index: int, point: Vector2) -> void:
-	if _touch_actions.has(index):
+	if _touch_actions.has(index) or _action_owners.has(index):
+		return
+	var steering_hit := _steer_zone().has_point(point)
+	if steering_hit and _steer_touch == -1:
+		_steer_touch = index
+		# The pad has a fixed centre so the drawn wheel and the input agree.
+		_update_steer(point)
 		return
 	for action: String in _rects.keys():
 		if (_rects[action] as Rect2).has_point(point) and not _action_owners.has(action):
 			_touch_actions[index] = action
 			_action_owners[action] = index
 			Input.action_press(action)
+			_pressed_visual[action] = true
 			queue_redraw()
 			return
 
 
 func _release(index: int) -> void:
+	if index == _steer_touch:
+		_steer_touch = -1
+		_steer_value = 0.0
+		Input.action_release("steer_left")
+		Input.action_release("steer_right")
+		queue_redraw()
+		return
 	if not _touch_actions.has(index):
 		return
 	var action: String = _touch_actions[index]
 	_touch_actions.erase(index)
 	_action_owners.erase(action)
+	_pressed_visual.erase(action)
 	Input.action_release(action)
 	queue_redraw()
+
+
+func _update_steer(point: Vector2) -> void:
+	var dx := clampf((point.x - _steer_center.x) / _steer_radius, -1.0, 1.0)
+	if absf(dx) < STEER_DEADZONE:
+		dx = 0.0
+	else:
+		dx = signf(dx) * (absf(dx) - STEER_DEADZONE) / (1.0 - STEER_DEADZONE)
+	_steer_value = dx
+	Input.action_release("steer_left")
+	Input.action_release("steer_right")
+	if dx > 0.001:
+		Input.action_press("steer_right", absf(dx))
+	elif dx < -0.001:
+		Input.action_press("steer_left", absf(dx))
+	queue_redraw()
+
+
+func _steer_zone() -> Rect2:
+	var view := size if size.x > 10.0 else get_viewport_rect().size
+	return Rect2(0.0, view.y * 0.22, view.x * 0.46, view.y * 0.78)
 
 
 func release_all() -> void:
@@ -96,28 +194,73 @@ func release_all() -> void:
 		Input.action_release(action)
 	_action_owners.clear()
 	_touch_actions.clear()
+	_pressed_visual.clear()
+	if _steer_touch != -1:
+		_steer_touch = -1
+		_steer_value = 0.0
+		Input.action_release("steer_left")
+		Input.action_release("steer_right")
 	queue_redraw()
+
+
+## Read-only layout hook for the automated layout test.
+func control_rects() -> Dictionary:
+	return _rects.duplicate()
+
+
+func steer_value() -> float:
+	return _steer_value
+
+
+func _process(delta: float) -> void:
+	var target := 1.0 if _steer_touch != -1 or absf(_steer_value) > 0.01 else 0.0
+	if not is_equal_approx(_steer_fade, target):
+		_steer_fade = move_toward(_steer_fade, target, delta * 4.0)
+		queue_redraw()
 
 
 func _draw() -> void:
 	if _rects.is_empty():
 		return
 	var font := ThemeDB.fallback_font
+	_draw_steer_pad(font)
 	for action: String in _rects.keys():
 		var rect: Rect2 = _rects[action]
-		var pressed := _action_owners.has(action)
-		var fill := Color(1.0, 0.55, 0.12, (0.55 if pressed else 0.3) * opacity)
-		var border := Color(1.0, 1.0, 1.0, 0.75 * opacity)
-		draw_rect(rect, fill, true)
-		draw_rect(rect, border, false, 2.0)
+		var pressed: bool = bool(_pressed_visual.get(action, false))
+		var fill := Color(1.0, 0.55, 0.12, (0.42 if pressed else 0.2) * opacity)
+		var border := Color(1.0, 1.0, 1.0, (0.95 if pressed else 0.55) * opacity)
+		draw_circle(rect.get_center(), rect.size.x * 0.5, fill)
+		draw_arc(rect.get_center(), rect.size.x * 0.5 - 1.0, 0.0, TAU, 40, border, 2.0, true)
+		if action == "accelerate":
+			draw_circle(rect.get_center(), rect.size.x * 0.5 - 6.0, Color(1.0, 1.0, 1.0, 0.05 * opacity))
 		var label: String = ACTIONS[action]
-		var font_size := int(clampf(rect.size.y * 0.28, 13.0, 28.0))
+		var font_size := int(clampf(rect.size.y * 0.2, 12.0, 24.0))
 		draw_string(
 			font,
-			rect.position + Vector2(0.0, rect.size.y * 0.55),
+			rect.position + Vector2(0.0, rect.size.y * 0.56),
 			label,
 			HORIZONTAL_ALIGNMENT_CENTER,
 			rect.size.x,
 			font_size,
 			Color(1, 1, 1, 0.95),
 		)
+
+
+func _draw_steer_pad(font: Font) -> void:
+	var alpha := (0.35 + _steer_fade * 0.35) * opacity
+	draw_circle(_steer_center, _steer_radius, Color(1.0, 1.0, 1.0, 0.05 * alpha))
+	draw_arc(_steer_center, _steer_radius, 0.0, TAU, 56, Color(1.0, 1.0, 1.0, 0.35 * alpha), 2.0, true)
+	draw_arc(_steer_center, _steer_radius * 0.58, 0.0, TAU, 40, Color(1.0, 0.55, 0.12, 0.4 * alpha), 2.0, true)
+	for side: float in [-1.0, 1.0]:
+		draw_string(
+			font,
+			_steer_center + Vector2(side * _steer_radius * 0.92 - 12.0, 7.0),
+			"<" if side < 0.0 else ">",
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			22,
+			Color(1, 1, 1, 0.6 * alpha),
+		)
+	var knob := _steer_center + Vector2(_steer_value * _steer_radius * 0.62, 0.0)
+	draw_circle(knob, _steer_radius * 0.24, Color(1.0, 0.55, 0.12, 0.72 * opacity))
+	draw_arc(knob, _steer_radius * 0.24, 0.0, TAU, 28, Color(1, 1, 1, 0.8 * opacity), 2.0, true)
