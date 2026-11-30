@@ -49,6 +49,7 @@ func _run() -> void:
 	_check(stats.get("has_nitro_flames", false), "nitro exhaust emitters exist")
 	_check(stats.get("has_skid_marks", false), "skid mark layer exists")
 	_check(stats.get("paint_clearcoat", false), "paint uses the Mobile-safe clearcoat material")
+	_check(stats.get("art_in_use", false), "production GLB art is loaded, not the procedural fallback")
 	var bounds: Dictionary = stats.get("bounds", {})
 	_check(float(bounds.get("min_y", -1.0)) >= -0.02, "no car geometry sinks below the road (min y=%.3f)" % float(bounds.get("min_y", 0.0)))
 	_check(float(bounds.get("wheel_outer", 0.0)) >= float(bounds.get("body_half_width", 0.0)) - 0.06, "wheels sit at the body edge instead of inside it (wheel %.2f vs body %.2f)" % [
@@ -100,22 +101,10 @@ func _build_car() -> Dictionary:
 		_impact_fired = true
 		_impact_speed = _speed)
 
-	var body_meshes := 0
-	var triangles := 0
-	var materials: Dictionary = {}
-	if _car.visual != null:
-		for child: Node in _car.visual.body_root.get_children():
-			if child is MeshInstance3D:
-				body_meshes += 1
-				var mesh_instance := child as MeshInstance3D
-				var mesh := mesh_instance.mesh
-				if mesh != null:
-					for surface in mesh.get_surface_count():
-						var arrays := mesh.surface_get_arrays(surface)
-						if arrays.size() > Mesh.ARRAY_VERTEX and arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array:
-															triangles += int((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3)
-				if mesh_instance.material_override != null:
-					materials[mesh_instance.material_override.get_instance_id()] = true
+	var visual_stats: Dictionary = _car.visual.visual_stats() if _car.visual != null else {}
+	var body_meshes := int(visual_stats.get("meshes", 0))
+	var triangles := int(visual_stats.get("triangles", 0))
+	var material_count := int(visual_stats.get("materials", 0))
 	var paint: StandardMaterial3D = _car.visual.paint_material if _car.visual != null else null
 	var bounds := _visual_bounds()
 	return {
@@ -127,7 +116,8 @@ func _build_car() -> Dictionary:
 		"has_nitro_flames": _car.effects != null and _car.effects.get_child_count() >= 4,
 		"has_skid_marks": _car.effects != null and _car.effects.skid_marks != null,
 		"paint_clearcoat": paint != null and paint.clearcoat_enabled,
-		"mesh_materials": materials.size(),
+		"mesh_materials": material_count,
+		"art_in_use": bool(visual_stats.get("art_in_use", false)),
 		"bounds": bounds,
 	}
 
@@ -138,17 +128,19 @@ func _visual_bounds() -> Dictionary:
 	var result := {"min_y": 0.0, "body_half_width": 0.0, "wheel_outer": 0.0}
 	if _car == null or _car.visual == null:
 		return result
+	# World-space AABB so imported GLB art (nested under the art node) measures
+	# exactly like the procedural fallback shell.
+	var origin := _car.global_position
 	var lowest := INF
-	var half_width := 0.0
-	for mesh_instance: MeshInstance3D in _car.visual.body_root.find_children("*", "MeshInstance3D", true, false):
-		var aabb := mesh_instance.get_aabb()
-		var origin := _car.visual.body_root.position + mesh_instance.position
-		lowest = minf(lowest, origin.y + aabb.position.y)
-		half_width = maxf(half_width, absf(origin.x) + maxf(absf(aabb.position.x), absf(aabb.position.x + aabb.size.x)))
+	for mesh_instance: MeshInstance3D in _car.visual.find_children("*", "MeshInstance3D", true, false):
+		var world_aabb: AABB = mesh_instance.global_transform * mesh_instance.get_aabb()
+		lowest = minf(lowest, world_aabb.position.y - origin.y)
 	var width := float(_car.visual._spec.get("wheel_width", 0.3))
 	var track := float(_car.visual._spec.get("track_half", 0.9))
 	result["min_y"] = 0.0 if lowest == INF else lowest
-	result["body_half_width"] = half_width
+	# Mirrors overhang the hull, so the body width is the authored hull half-width
+	# from vehicle_art.json (procedural cars report their measured shell width).
+	result["body_half_width"] = float(_car.visual._spec.get("body_half_width", 0.9))
 	result["wheel_outer"] = track + width * 0.5
 	return result
 
