@@ -34,13 +34,23 @@ var _gate_parent: Node3D
 var _rng := RandomNumberGenerator.new()
 var _shadow_props: bool = true
 var _view_distance: float = 320.0
+var _kit := NairobiKit.new()
+var _streets_for_facing: Array = []
+var _kit_stats: Dictionary = {}
+var _landmarks_built: int = 0
+var _blocks_built: int = 0
+var _blocks_skipped: int = 0
+var _infill_built: int = 0
 
 
 func generate(track: Dictionary) -> Array:
 	_clear()
 	_rng.seed = 20251130
-	_shadow_props = GraphicsProfile.prop_shadows_enabled() if GraphicsProfile != null else true
-	_view_distance = GraphicsProfile.prop_view_distance() if GraphicsProfile != null else 320.0
+	_kit = NairobiKit.new()
+	_kit.begin(20251130)
+	_streets_for_facing = track.get("streets", [])
+	# Quality is chosen by the caller before generating (track_scene applies the
+	# saved Low/Medium/High profile first); the defaults are the High budget.
 	_gate_parent = Node3D.new()
 	_gate_parent.name = "CheckpointGates"
 	add_child(_gate_parent)
@@ -49,10 +59,13 @@ func generate(track: Dictionary) -> Array:
 	_build_streets(track.get("streets", []))
 	_build_roundabouts(track.get("roundabouts", []))
 	_build_landmarks(track.get("landmarks", []))
-	_build_city_blocks(track.get("city_blocks", []), track.get("landmarks", []))
+	_build_city_blocks(track.get("city_blocks", []), track.get("landmarks", []),
+		track.get("racing_line", []))
+	_build_infill(track)
 	_build_expressway(track.get("expressway_piers", []))
 	_build_park(track.get("landmarks", []))
 	_build_street_props(track)
+	_flush_kit()
 	_flush_props()
 	return _build_gates(track)
 
@@ -60,10 +73,19 @@ func generate(track: Dictionary) -> Array:
 ## Height of the lowest Expressway structure, used by the clearance test and by
 ## the HUD's "under the Expressway" hint.
 func expressway_clearance() -> float:
-	var node := get_node_or_null("Expressway/DeckGirder")
+	# Lowest permanent structure is the underside of the twin deck girders, not
+	# the asphalt: the girders hang 1.7 m below the running surface.
+	var node := get_node_or_null("Expressway")
 	if node == null:
 		return EXPRESSWAY_DECK_Y
-	return EXPRESSWAY_DECK_Y - 0.55
+	return EXPRESSWAY_DECK_Y - 1.70
+
+
+## Chooses prop draw distance and shadow casting before `generate()` runs, so
+## thin geometry is never added and then toggled per frame.
+func set_quality(view_distance: float, shadows: bool) -> void:
+	_view_distance = clampf(view_distance, 80.0, 400.0)
+	_shadow_props = shadows
 
 
 func _clear() -> void:
@@ -72,6 +94,37 @@ func _clear() -> void:
 	_materials.clear()
 	_textures.clear()
 	_props.clear()
+	_kit_stats = {}
+	_landmarks_built = 0
+	_blocks_built = 0
+	_blocks_skipped = 0
+	_infill_built = 0
+
+
+## Commits the architectural kit. All detailed facades in the CBD end up as a
+## handful of meshes keyed by material family, which is what keeps the mobile
+## draw-call budget intact while the facades gain real window depth.
+func _flush_kit() -> void:
+	var shells := Node3D.new()
+	shells.name = "BuildingShells"
+	add_child(shells)
+	_kit_stats = _kit.flush(shells, _shadow_props)
+
+
+## Read-only report used by the world regression suite and the render harness.
+func environment_stats() -> Dictionary:
+	return {
+		"kit_meshes": _kit_stats.get("meshes", 0),
+		"building_triangles": _kit_stats.get("triangles", 0),
+		"per_material": _kit_stats.get("per_material", {}),
+		"landmarks_built": _landmarks_built,
+		"infill_built": _infill_built,
+		"blocks_built": _blocks_built,
+		"blocks_skipped": _blocks_skipped,
+		"prop_groups": _props.size(),
+		"shadow_props": _shadow_props,
+		"quality_view_distance": _view_distance,
+	}
 
 
 # --- materials & textures ----------------------------------------------------
@@ -164,7 +217,7 @@ func _asphalt_material(uv: Vector2) -> StandardMaterial3D:
 	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	for py in size:
 		for px in size:
-			var value := 0.108 + _rng.randf_range(-0.016, 0.016)
+			var value := 0.135 + _rng.randf_range(-0.016, 0.016)
 			if _rng.randf() > 0.975:
 				value += 0.055
 			elif _rng.randf() > 0.992:
@@ -192,6 +245,31 @@ func _asphalt_material(uv: Vector2) -> StandardMaterial3D:
 
 ## Paving slabs: four by four slabs per tile with dark joints and per-slab tone
 ## variation, again triplanar so pavements of any length stay in scale.
+## CBD ground: warm concrete plates with weathering, deliberately a touch
+## darker than the pavement so kerbs still read from the chase camera.
+func _urban_ground_material() -> StandardMaterial3D:
+	if _materials.has("urban_ground"):
+		return _materials["urban_ground"]
+	var size := 256
+	var plate := size / 3
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	for py in size:
+		for px in size:
+			var tone := 0.34 + _rng.randf_range(-0.02, 0.02)
+			if px % plate < 2 or py % plate < 2:
+				tone -= 0.05
+			var blotch := sin(float(px) * 0.05) * cos(float(py) * 0.037) * 0.018
+			image.set_pixel(px, py, Color(tone + blotch, tone + blotch * 0.94, tone + blotch * 0.82))
+	image.generate_mipmaps()
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = ImageTexture.create_from_image(image)
+	material.uv1_scale = Vector3(150.0, 150.0, 1.0)
+	material.roughness = 0.97
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_materials["urban_ground"] = material
+	return material
+
+
 func _paving_material(uv: Vector2) -> StandardMaterial3D:
 	var key := "pavement_tex_%s" % uv
 	if _materials.has(key):
@@ -291,7 +369,7 @@ func _build_ground(track: Dictionary) -> void:
 	var ground := MeshInstance3D.new()
 	ground.name = "Ground"
 	ground.mesh = ground_mesh
-	ground.material_override = _mat("ground", Color(0.21, 0.24, 0.18), 1.0)
+	ground.material_override = _urban_ground_material()
 	ground.position = centre
 	add_child(ground)
 
@@ -441,6 +519,26 @@ func _build_intersections(streets: Array, parent: Node3D, paint: Material) -> vo
 				Vector3(far_x, MARK_Y, z), paint, parent)
 		_queue_traffic_light(x + ns_width * 0.5 + 1.4, z + ew_width * 0.5 + 1.4, 0.0)
 		_queue_traffic_light(x - ns_width * 0.5 - 1.4, z - ew_width * 0.5 - 1.4, PI)
+		# Stop bars sit 5 m back from the crossing on the left-hand approach
+		# half of each carriageway, with a single arrow in the lane.
+		var ns_half := ns_width * 0.5
+		var ew_half := ew_width * 0.5
+		_kit.add_box("paint", Transform3D(Basis(),
+			Vector3(x + ns_half * 0.5, MARK_Y + 0.004, z - ew_half - 5.0)),
+			Vector3(ns_half - 1.0, 0.012, 0.45))
+		_kit.add_box("paint", Transform3D(Basis(),
+			Vector3(x - ns_half * 0.5, MARK_Y + 0.004, z + ew_half + 5.0)),
+			Vector3(ns_half - 1.0, 0.012, 0.45))
+		_kit.add_box("paint", Transform3D(Basis(),
+			Vector3(x + ns_half + 5.0, MARK_Y + 0.004, z + ew_half * 0.5)),
+			Vector3(0.45, 0.012, ew_half - 1.0))
+		_kit.add_box("paint", Transform3D(Basis(),
+			Vector3(x - ns_half - 5.0, MARK_Y + 0.004, z - ew_half * 0.5)),
+			Vector3(0.45, 0.012, ew_half - 1.0))
+		_kit.add_arrow(Vector3(x + ns_half * 0.5, MARK_Y + 0.006, z - ew_half - 8.0), Vector3.BACK)
+		_kit.add_arrow(Vector3(x - ns_half * 0.5, MARK_Y + 0.006, z + ew_half + 8.0), Vector3.FORWARD)
+		_kit.add_arrow(Vector3(x + ns_half + 8.0, MARK_Y + 0.006, z + ew_half * 0.5), Vector3.LEFT)
+		_kit.add_arrow(Vector3(x - ns_half - 9.0, MARK_Y + 0.006, z - ew_half * 0.5), Vector3.RIGHT)
 
 
 # --- roundabouts -------------------------------------------------------------
@@ -488,7 +586,7 @@ func _build_roundabouts(roundabouts: Array) -> void:
 
 # --- buildings ---------------------------------------------------------------
 
-func _build_city_blocks(blocks: Array, landmarks: Array) -> void:
+func _build_city_blocks(blocks: Array, landmarks: Array, racing_line: Array) -> void:
 	var group := Node3D.new()
 	group.name = "CityBlocks"
 	add_child(group)
@@ -501,9 +599,184 @@ func _build_city_blocks(blocks: Array, landmarks: Array) -> void:
 		if _inside_landmark(x, z, half_w, half_d, landmarks):
 			# The landmark builder owns this slot; a duplicate box here would
 			# z-fight with the hero geometry.
+			_blocks_skipped += 1
 			continue
 		var height := maxf(6.0, float(block.get("height", 20.0)))
-		_build_tower(group, x, z, half_w, half_d, height, str(block.get("label", "")))
+		var label := str(block.get("label", ""))
+		var facing := _facing_for(x, z)
+		var style := _kit.style_for(label, height)
+		var detail := _distance_to_line(x, z, racing_line) <= 92.0
+		var awning := absi(hash(str(block.get("id", label)))) % 4
+		_kit.add_building(style, x, z, half_w, half_d, height, facing, detail, awning)
+		_blocks_built += 1
+		if detail and not label.is_empty() and height < 70.0:
+			_building_sign(group, x, z, half_w, half_d, height, facing, label)
+		# Rooftop tree pockets on the low blocks facing Uhuru Park read as the
+		# green CBD edge without adding collision or plaza geometry.
+		if detail and height < 30.0 and _distance_to_line(x, z, racing_line) < 55.0:
+			_queue_jacaranda(Vector3(x + half_w * 0.55, height + 0.9, z - half_d * 0.55),
+				_rng.randf_range(0.55, 0.7))
+
+
+## Secondary street-wall infill: small commercial buildings that close the gaps
+## between the authoritative city blocks. Positions are deterministic and are
+## rejected if they would touch a landmark, the park, the expressway, a
+## checkpoint, the spawn area, another block or a carriageway, so density is
+## added without touching track data or blocking the racing camera.
+func _build_infill(track: Dictionary) -> void:
+	var streets: Array = track.get("streets", [])
+	var landmarks: Array = track.get("landmarks", [])
+	var blocks: Array = track.get("city_blocks", [])
+	var gates: Array = track.get("checkpoints", [])
+	var roundabouts: Array = track.get("roundabouts", [])
+	var spawn: Dictionary = track.get("spawn", {})
+	var spawn_point := Vector2(float(spawn.get("x", 0.0)), float(spawn.get("z", 0.0)))
+	var park := Rect2(-206.0, -42.0, 120.0, 120.0)
+	for entry: Variant in streets:
+		var street: Dictionary = entry
+		var axis := str(street.get("axis", "ns"))
+		var coord := float(street.get("coord", 0.0))
+		var start := float(street.get("start", 0.0))
+		var end := float(street.get("end", 0.0))
+		var width := float(street.get("width", 20.0))
+		var along_z := axis == "ns"
+		var step := 0
+		var cursor := start + 26.0
+		while cursor <= end - 24.0:
+			step += 1
+			for side: float in [-1.0, 1.0]:
+				if _infill_built >= 28:
+					return
+				var half_w := 8.0 + float(absi(hash(str(street.get("id", "")) + str(step)
+					+ str(int(side)))) % 3)
+				var half_d := 7.5
+				var offset: float = side * (width * 0.5 + 10.5 + half_d)
+				var x := coord + offset if along_z else cursor
+				var z := cursor if along_z else coord + offset
+				if not _infill_slot_clear(x, z, half_w, half_d, streets, landmarks, blocks,
+						gates, roundabouts, spawn_point, park):
+					continue
+				var height := 11.0 + float(absi(hash(str(x) + str(z))) % 9) * 2.0
+				var style := _kit.style_for("infill%d" % step, height)
+				if style == "tower" or style == "glass":
+					style = "commercial"
+				var facing := Vector3(-side, 0.0, 0.0) if along_z else Vector3(0.0, 0.0, -side)
+				_kit.add_building(style, x, z, half_w, half_d, height, facing, false,
+					absi(hash(str(x))) % 4)
+				_infill_built += 1
+			cursor += 36.0
+
+
+func _infill_slot_clear(x: float, z: float, half_w: float, half_d: float,
+		streets: Array, landmarks: Array, blocks: Array, gates: Array,
+		roundabouts: Array, spawn_point: Vector2, park: Rect2) -> bool:
+	var point := Vector2(x, z)
+	if point.distance_to(spawn_point) < 40.0:
+		return false
+	if park.grow(8.0).has_point(point):
+		return false
+	# Uhuru Highway / elevated expressway corridor and its piers.
+	if x > -146.0 and x < -100.0 and z > -235.0 and z < 108.0:
+		return false
+	for entry: Variant in landmarks:
+		var landmark: Dictionary = entry
+		var reach := maxf(float(landmark.get("collider_half_w", 8.0)),
+			float(landmark.get("collider_half_d", 8.0))) + 9.0
+		if absf(x - float(landmark.get("x", 0.0))) < reach + half_w \
+				and absf(z - float(landmark.get("z", 0.0))) < reach + half_d:
+			return false
+	for entry: Variant in blocks:
+		var block: Dictionary = entry
+		if absf(x - float(block.get("x", 0.0))) < half_w + float(block.get("half_w", 0.0)) + 2.5 \
+				and absf(z - float(block.get("z", 0.0))) < half_d + float(block.get("half_d", 0.0)) + 2.5:
+			return false
+	for entry: Variant in gates:
+		var gate: Dictionary = entry
+		if absf(x - float(gate.get("x", 0.0))) < half_w + 15.0 \
+				and absf(z - float(gate.get("z", 0.0))) < half_d + 15.0:
+			return false
+	for entry: Variant in roundabouts:
+		var ring: Dictionary = entry
+		var ring_radius := float(ring.get("radius", 16.0))
+		if point.distance_to(Vector2(float(ring.get("x", 0.0)), float(ring.get("z", 0.0)))) \
+				< ring_radius + half_w + 10.0:
+			return false
+	for entry: Variant in streets:
+		var other: Dictionary = entry
+		var axis := str(other.get("axis", "ns"))
+		var along := z if axis == "ns" else x
+		if along < float(other.get("start", 0.0)) - 8.0 \
+				or along > float(other.get("end", 0.0)) + 8.0:
+			continue
+		var across := absf(x - float(other.get("coord", 0.0))) if axis == "ns" \
+			else absf(z - float(other.get("coord", 0.0)))
+		var clearance := float(other.get("width", 20.0)) * 0.5 + 6.0
+		if axis == "ns":
+			if across < clearance + half_w:
+				return false
+		else:
+			if across < clearance + half_d:
+				return false
+	return true
+
+
+## Nearest street direction for a block, so shopfronts, awnings and entrances
+## face the road the player actually drives rather than an arbitrary axis.
+func _facing_for(x: float, z: float) -> Vector3:
+	var best := Vector3.FORWARD
+	var best_distance := INF
+	for entry: Variant in _streets_for_facing:
+		var street: Dictionary = entry
+		var axis := str(street.get("axis", "ns"))
+		var coord := float(street.get("coord", 0.0))
+		var distance: float
+		var direction: Vector3
+		if axis == "ns":
+			distance = absf(x - coord)
+			direction = Vector3(signf(coord - x), 0.0, 0.0)
+		else:
+			distance = absf(z - coord)
+			direction = Vector3(0.0, 0.0, signf(coord - z))
+		if distance < best_distance:
+			best_distance = distance
+			best = direction
+	if best == Vector3.ZERO:
+		best = Vector3.FORWARD
+	return best
+
+
+func _distance_to_line(x: float, z: float, line: Array) -> float:
+	var point := Vector2(x, z)
+	var best := INF
+	for index in line.size():
+		var a: Dictionary = line[index]
+		var b: Dictionary = line[(index + 1) % line.size()]
+		var start := Vector2(float(a.get("x", 0.0)), float(a.get("z", 0.0)))
+		var end := Vector2(float(b.get("x", 0.0)), float(b.get("z", 0.0)))
+		var segment := end - start
+		var length_sq := segment.length_squared()
+		var t := 0.0 if length_sq < 0.0001 else clampf((point - start).dot(segment) / length_sq, 0.0, 1.0)
+		best = minf(best, point.distance_to(start + segment * t))
+	return best
+
+
+func _building_sign(parent: Node3D, x: float, z: float, half_w: float, half_d: float,
+		height: float, facing: Vector3, text: String) -> void:
+	var half_extent := half_d if absf(facing.z) > 0.5 else half_w
+	var sign := Label3D.new()
+	sign.name = "Signage"
+	sign.text = text.to_upper()
+	sign.font_size = 40
+	sign.pixel_size = 0.013
+	sign.modulate = Color(0.94, 0.92, 0.86)
+	sign.outline_modulate = Color(0.07, 0.07, 0.09)
+	sign.outline_size = 9
+	sign.shaded = false
+	sign.double_sided = false
+	sign.position = Vector3(x + facing.x * (half_extent + 0.6),
+		minf(height * 0.7, 26.0), z + facing.z * (half_extent + 0.6))
+	sign.rotation.y = atan2(facing.x, facing.z)
+	parent.add_child(sign)
 
 
 func _inside_landmark(x: float, z: float, half_w: float, half_d: float, landmarks: Array) -> bool:
@@ -516,63 +789,6 @@ func _inside_landmark(x: float, z: float, half_w: float, half_d: float, landmark
 		if dx < maxf(lw * 0.7, half_w * 0.6) and dz < maxf(ld * 0.7, half_d * 0.6):
 			return true
 	return false
-
-
-func _build_tower(parent: Node3D, x: float, z: float, half_w: float, half_d: float,
-		height: float, label: String) -> void:
-	var kind := "office"
-	if height < 30.0:
-		kind = "stone"
-	elif height > 55.0:
-		kind = "glass"
-	var facade := _facade_texture(kind)
-	var material := _mat("facade_%s_%d_%d" % [kind, int(half_w), int(height)], Color(1, 1, 1), 0.82, 0.08,
-		facade, Vector2(maxf(half_w / 6.0, 0.5), maxf(height / 14.4, 0.5)))
-	var body := _add_box_mat("Tower", Vector3(half_w * 2.0, height, half_d * 2.0),
-		Vector3(x, height * 0.5, z), material, parent)
-
-	# Ground floor: shopfronts + awnings, plus a recessed entrance.
-	var retail := _add_box_mat("Retail", Vector3(half_w * 2.02, 4.2, half_d * 2.02),
-		Vector3(x, 2.1, z), _mat("shopfront", Color(0.2, 0.18, 0.17), 0.55, 0.2,
-			_facade_texture("shop"), Vector2(half_w / 3.0, 1.0)), parent)
-	retail.name = "Retail"
-
-	# Cornice and rooftop plant give the silhouette a finished top.
-	_add_box_mat("Cornice", Vector3(half_w * 2.3, 0.7, half_d * 2.3),
-		Vector3(x, height + 0.35, z), _mat("cornice", Color(0.66, 0.65, 0.62), 0.85), parent)
-	_add_box_mat("RoofSlab", Vector3(half_w * 1.9, 0.5, half_d * 1.9),
-		Vector3(x, height + 0.95, z), _mat("roof", Color(0.34, 0.34, 0.35), 0.95), parent)
-	var plant_height := clampf(height * 0.08, 1.6, 5.0)
-	_add_box_mat("RoofPlant", Vector3(half_w * 0.7, plant_height, half_d * 0.7),
-		Vector3(x + half_w * 0.3, height + 1.2 + plant_height * 0.5, z - half_d * 0.3),
-		_mat("roof_plant", Color(0.42, 0.43, 0.44), 0.9), parent)
-	if height > 45.0:
-		# Setback upper tier for the taller CBD towers.
-		var upper_width := half_w * 0.62
-		var upper_depth := half_d * 0.62
-		var upper_height := height * 0.22
-		_add_box_mat("Setback", Vector3(upper_width * 2.0, upper_height, upper_depth * 2.0),
-			Vector3(x, height + upper_height * 0.5, z),
-			_mat("facade_%s_upper_%d" % [kind, int(half_w)], Color(1, 1, 1), 0.8, 0.1,
-				facade, Vector2(upper_width / 6.0, upper_height / 12.0)), parent)
-		_add_cylinder("Antenna", 0.18, 7.0, Vector3(x, height + upper_height + 3.5, z),
-			_mat("antenna", Color(0.55, 0.56, 0.58), 0.5, 0.8), parent, 6)
-	if label.is_empty():
-		return
-	var sign := Label3D.new()
-	sign.name = "Signage"
-	sign.text = label.to_upper()
-	sign.font_size = 48
-	sign.pixel_size = 0.016
-	sign.modulate = Color(0.96, 0.94, 0.88)
-	sign.outline_modulate = Color(0.08, 0.08, 0.1)
-	sign.outline_size = 8
-	sign.shaded = false
-	sign.double_sided = false
-	sign.position = Vector3(x, minf(height * 0.72, 34.0), z + half_d + 0.12)
-	sign.rotation.y = 0.0
-	parent.add_child(sign)
-	body.name = "Tower"
 
 
 # --- landmarks ---------------------------------------------------------------
@@ -590,6 +806,7 @@ func _build_landmarks(landmarks: Array) -> void:
 		var half_w := float(landmark.get("collider_half_w", 10.0))
 		var half_d := float(landmark.get("collider_half_d", 10.0))
 		var color := Color.html(str(landmark.get("color", "#9ca3af")))
+		_landmarks_built += 1
 		match id:
 			"kicc":
 				_kicc(group, x, z, height)
@@ -609,233 +826,409 @@ func _build_landmarks(landmarks: Array) -> void:
 				_park_monument(group, x, z, color)
 			"archives":
 				_archives(group, x, z, half_w, half_d, height, color)
+			"uon-towers":
+				_uon_towers(group, x, z, half_w, half_d, height, color)
 			_:
-				_add_box_mat("Landmark_%s" % id, Vector3(half_w * 2.0, height, half_d * 2.0),
-					Vector3(x, height * 0.5, z),
-					_mat("facade_stone_l%.0f" % height, Color(1, 1, 1), 0.82, 0.05,
-						_facade_texture("stone"), Vector2(half_w / 6.0, height / 14.4)), group)
+				_kit.add_building("commercial", x, z, half_w, half_d, height,
+					_facing_for(x, z), true, 1)
 
 
-## KICC: the plinth-and-drum tower — a wide low base, the cylindrical shaft and
-## the mushroom conference crown, finished with a slim spire.
-func _kicc(parent: Node3D, x: float, z: float, height: float) -> void:
-	var stone := _mat("kicc_stone", Color(0.78, 0.72, 0.63), 0.75, 0.02)
-	var dark_stone := _mat("kicc_dark", Color(0.56, 0.51, 0.45), 0.8)
-	# Conference centre base: low drum with a sloping roof ring.
-	_add_cylinder("KiccBase", 27.0, 11.0, Vector3(x, 5.5, z), stone, parent, 28)
-	var roof_ring := CylinderMesh.new()
-	roof_ring.top_radius = 19.0
-	roof_ring.bottom_radius = 28.0
-	roof_ring.height = 5.0
-	roof_ring.radial_segments = 28
-	var ring := MeshInstance3D.new()
-	ring.name = "KiccRoofRing"
-	ring.mesh = roof_ring
-	ring.material_override = dark_stone
-	ring.position = Vector3(x, 13.5, z)
-	parent.add_child(ring)
-	# Tower shaft with vertical fins.
-	_add_cylinder("KiccShaft", 11.0, height - 18.0, Vector3(x, 18.0 + (height - 18.0) * 0.5, z), stone, parent, 24)
-	for index in 18:
-		var angle := TAU * float(index) / 18.0
-		_add_box_mat("KiccFin", Vector3(0.9, height - 20.0, 1.4),
-			Vector3(x + cos(angle) * 11.2, 18.0 + (height - 20.0) * 0.5, z + sin(angle) * 11.2),
-			dark_stone, parent, -angle)
-	# Mushroom crown.
-	var crown := CylinderMesh.new()
-	crown.top_radius = 16.5
-	crown.bottom_radius = 10.5
-	crown.height = 5.5
-	crown.radial_segments = 26
-	var crown_instance := MeshInstance3D.new()
-	crown_instance.name = "KiccCrown"
-	crown_instance.mesh = crown
-	crown_instance.material_override = stone
-	crown_instance.position = Vector3(x, height - 1.0, z)
-	parent.add_child(crown_instance)
-	_add_cylinder("KiccSpire", 0.5, 12.0, Vector3(x, height + 7.0, z), dark_stone, parent, 8)
+## KICC: the conference drum, the terracotta cylinder and the mushroom crown.
+## The axis and coordinates come straight from the track data; the drum is kept
+## inside the collider footprint so it never spills onto City Hall Way.
+func _kicc(_parent: Node3D, x: float, z: float, height: float) -> void:
+	_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, 0.55, z)),
+		Vector3(31.0, 1.1, 31.0), NairobiKit.TILE_TRIM)
+	# Conference centre drum with a glazed ribbon and a projecting canopy.
+	_kit.add_cylinder("wall_terracotta", Transform3D(Basis(), Vector3(x, 5.4, z)),
+		14.4, 14.0, 8.6, 40, NairobiKit.TILE_WALL)
+	_kit.add_cylinder("glass_curtain", Transform3D(Basis(), Vector3(x, 4.9, z)),
+		14.58, 14.5, 2.4, 40, Vector2(1, 1))
+	_kit.add_cylinder("trim_stone", Transform3D(Basis(), Vector3(x, 9.9, z)),
+		15.1, 14.8, 0.6, 40, NairobiKit.TILE_TRIM)
+	# Shaft with vertical ribs and four glazing bands.
+	var shaft_top := height - 16.0
+	var shaft_bottom := 9.6
+	var shaft_height := shaft_top - shaft_bottom
+	_kit.add_cylinder("wall_terracotta", Transform3D(Basis(),
+		Vector3(x, shaft_bottom + shaft_height * 0.5, z)), 9.4, 9.1,
+		shaft_height, 36, NairobiKit.TILE_WALL)
+	for band in 4:
+		var band_y := shaft_bottom + shaft_height * (0.16 + float(band) * 0.2)
+		_kit.add_cylinder("glass_curtain", Transform3D(Basis(), Vector3(x, band_y, z)),
+			9.55, 9.5, 2.1, 36, Vector2(1, 1))
+	for index in 24:
+		var angle := TAU * float(index) / 24.0
+		var rib := Transform3D(Basis(Vector3.UP, -angle),
+			Vector3(x + cos(angle) * 9.95, shaft_bottom + shaft_height * 0.5, z + sin(angle) * 9.95))
+		_kit.add_box("trim_stone", rib, Vector3(0.5, shaft_height, 0.85), NairobiKit.TILE_TRIM)
+	for band in 5:
+		var y := shaft_bottom + shaft_height * (float(band) + 0.5) / 5.0
+		_kit.add_cylinder("trim_stone", Transform3D(Basis(), Vector3(x, y, z)),
+			9.78, 9.76, 0.32, 36, NairobiKit.TILE_TRIM)
+	# Mushroom crown: inverted cone, roof disc, upper drum and spire.
+	_kit.add_cylinder("wall_terracotta", Transform3D(Basis(),
+		Vector3(x, shaft_top + 2.6, z)), 9.1, 14.7, 5.4, 36, NairobiKit.TILE_WALL)
+	_kit.add_cylinder("trim_stone", Transform3D(Basis(),
+		Vector3(x, shaft_top + 5.5, z)), 14.9, 14.6, 1.0, 36, NairobiKit.TILE_TRIM)
+	_kit.add_cylinder("wall_terracotta", Transform3D(Basis(),
+		Vector3(x, shaft_top + 7.8, z)), 5.6, 5.2, 3.6, 24, NairobiKit.TILE_WALL)
+	_kit.add_cylinder("trim_stone", Transform3D(Basis(),
+		Vector3(x, shaft_top + 9.9, z)), 6.1, 5.8, 0.55, 24, NairobiKit.TILE_TRIM)
+	_kit.add_box("metal_light", Transform3D(Basis(),
+		Vector3(x, shaft_top + 15.0, z)), Vector3(0.35, 9.0, 0.35))
+	# Entrance canopy facing City Hall Way.
+	var facing := _facing_for(x, z)
+	var basis := Basis(Vector3(facing.z, 0.0, -facing.x), Vector3.UP, facing)
+	_kit.add_box("trim_stone", Transform3D(basis,
+		Vector3(x + facing.x * 15.6, 6.2, z + facing.z * 15.6)),
+		Vector3(12.0, 0.45, 4.0), NairobiKit.TILE_TRIM)
+	for side: float in [-1.0, 1.0]:
+		var column := Vector3(x + facing.x * 15.6, 3.1, z + facing.z * 15.6) \
+			+ Vector3(facing.z, 0.0, -facing.x) * side * 4.6
+		_kit.add_cylinder("trim_stone", Transform3D(Basis(), column), 0.3, 0.26, 5.8, 10)
 
 
-func _times_tower(parent: Node3D, x: float, z: float, half_w: float, half_d: float,
-		height: float, color: Color) -> void:
-	var glass := _mat("times_glass", color.darkened(0.25), 0.35, 0.55)
-	var trim := _mat("times_trim", Color(0.86, 0.88, 0.9), 0.4, 0.6)
-	_add_box_mat("TimesTowerShaft", Vector3(half_w * 1.7, height, half_d * 1.7),
-		Vector3(x, height * 0.5, z), glass, parent)
-	for index in 12:
-		var y := 6.0 + float(index) * (height - 10.0) / 12.0
-		_add_box_mat("TimesBand", Vector3(half_w * 1.78, 0.5, half_d * 1.78),
-			Vector3(x, y, z), trim, parent)
-	_add_box_mat("TimesCrown", Vector3(half_w * 1.2, height * 0.12, half_d * 1.2),
-		Vector3(x, height + height * 0.06, z), trim, parent)
-	_add_cylinder("TimesSpire", 0.35, 16.0, Vector3(x, height + 14.0, z), trim, parent, 8)
-	# Digital clock band, a Times Tower signature.
-	_add_box_mat("TimesClock", Vector3(half_w * 1.82, 1.6, half_d * 1.82),
-		Vector3(x, height + 2.2, z), _emissive_mat("times_clock", Color(0.4, 0.85, 1.0), 1.6), parent)
+func _times_tower(_parent: Node3D, x: float, z: float, half_w: float, half_d: float,
+		height: float, _color: Color) -> void:
+	# Podium keeps the tower's feet at street scale.
+	_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, 3.0, z)),
+		Vector3(half_w * 2.5, 6.0, half_d * 2.3), NairobiKit.TILE_WALL)
+	_kit.add_box("glass_curtain", Transform3D(Basis(), Vector3(x, 3.1, z)),
+		Vector3(half_w * 2.56, 2.8, half_d * 2.36), Vector2(1, 1))
+	var base_w := half_w * 1.85
+	var base_d := half_d * 1.7
+	var top_w := half_w * 1.25
+	var top_d := half_d * 1.15
+	var shaft_h := height - 12.0
+	_kit.add_frustum("glass_curtain", Transform3D(Basis(), Vector3(x, 6.0 + shaft_h * 0.5, z)),
+		Vector2(base_w * 2.0, base_d * 2.0), Vector2(top_w * 2.0, top_d * 2.0), shaft_h,
+		Vector2(4.0, 3.6))
+	# Vertical facade fins follow the taper in four stepped runs.
+	var runs := 6
+	for run in runs:
+		var t0 := float(run) / float(runs)
+		var t1 := float(run + 1) / float(runs)
+		var y := 6.0 + shaft_h * (t0 + t1) * 0.5
+		var w := lerpf(base_w, top_w, (t0 + t1) * 0.5)
+		var d := lerpf(base_d, top_d, (t0 + t1) * 0.5)
+		var run_h := shaft_h / float(runs)
+		for side: float in [-1.0, 1.0]:
+			for index in 5:
+				var offset := (float(index) - 2.0) * (w * 1.8 / 5.0)
+				_kit.add_box("trim_stone", Transform3D(Basis(),
+					Vector3(x + offset, y, z + side * (d + 0.22))),
+					Vector3(0.34, run_h, 0.5), NairobiKit.TILE_TRIM)
+				_kit.add_box("trim_stone", Transform3D(Basis(),
+					Vector3(x + side * (w + 0.22), y, z + offset)),
+					Vector3(0.5, run_h, 0.34), NairobiKit.TILE_TRIM)
+	# Horizontal bands + crown + clock band.
+	for band in 9:
+		var t := float(band + 1) / 10.0
+		var y := 6.0 + shaft_h * t
+		var w := lerpf(base_w, top_w, t)
+		var d := lerpf(base_d, top_d, t)
+		_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, y, z)),
+			Vector3(w * 2.1, 0.38, d * 2.1), NairobiKit.TILE_TRIM)
+	_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, height - 2.5, z)),
+		Vector3(top_w * 2.3, 2.0, top_d * 2.3), NairobiKit.TILE_TRIM)
+	_kit.add_box("sign_amber", Transform3D(Basis(), Vector3(x, height - 1.4, z)),
+		Vector3(top_w * 2.34, 1.15, top_d * 2.34), Vector2(1, 1))
+	_kit.add_frustum("trim_stone", Transform3D(Basis(), Vector3(x, height + 3.4, z)),
+		Vector2(top_w * 1.9, top_d * 1.9), Vector2(top_w * 1.1, top_d * 1.1), 3.4)
+	_kit.add_box("metal_light", Transform3D(Basis(), Vector3(x, height + 11.0, z)),
+		Vector3(0.32, 10.0, 0.32))
 
 
-func _parliament(parent: Node3D, x: float, z: float, half_w: float, half_d: float,
-		height: float, color: Color) -> void:
-	var stone := _mat("parliament_stone", color, 0.8)
-	_add_box_mat("ParliamentWing", Vector3(half_w * 2.4, height * 0.5, half_d * 2.0),
-		Vector3(x, height * 0.25, z), stone, parent)
-	# Colonnade along the street face.
-	for index in 10:
-		var offset := (float(index) - 4.5) * (half_w * 2.2 / 10.0)
-		_add_cylinder("ParliamentColumn", 0.55, height * 0.42, Vector3(x + offset, height * 0.21, z + half_d),
-			_mat("parliament_column", color.darkened(0.08), 0.75), parent, 10)
-	_add_box_mat("ParliamentRoof", Vector3(half_w * 2.6, 1.0, half_d * 2.2),
-		Vector3(x, height * 0.52, z), _mat("parliament_roof", Color(0.4, 0.42, 0.36), 0.9), parent)
-	# Central dome.
+func _parliament(parent: Node3D, x: float, z: float, _half_w: float, _half_d: float,
+		height: float, _color: Color) -> void:
+	var facing := _facing_for(x, z)
+	var tangent := Vector3(facing.z, 0.0, -facing.x)
+	var basis := Basis(tangent, Vector3.UP, facing)
+	var width := 34.0
+	var depth := 26.0
+	_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, 0.6, z)),
+		Vector3(width + 4.0, 1.2, depth + 4.0), NairobiKit.TILE_TRIM)
+	_kit.add_box("wall_cream", Transform3D(Basis(), Vector3(x, 8.0, z)),
+		Vector3(width, 15.0, depth), NairobiKit.TILE_WALL)
+	_kit.add_facades(Vector3(x, 0, z), width * 0.5, depth * 0.5, 15.0,
+		"wall_cream", "glass_window", "trim_stone", 2.6)
+	# Portico: stone columns, entablature and a copper pediment.
+	var front := Vector3(x, 0.0, z) + facing * (depth * 0.5)
+	var columns := 10
+	for index in columns:
+		var offset := (float(index) - (columns - 1) * 0.5) * 2.6
+		var position := front + tangent * offset + facing * 0.8 + Vector3.UP * 8.2
+		_kit.add_cylinder("trim_stone", Transform3D(Basis(), position), 0.56, 0.5, 13.2, 12)
+	_kit.add_box("trim_stone", Transform3D(basis, front + facing * 0.9 + Vector3.UP * 15.1),
+		Vector3(width + 1.0, 1.9, 3.0), NairobiKit.TILE_TRIM)
+	_kit.add_gable_roof("roof_copper", Transform3D(basis, front + facing * 0.9 + Vector3.UP * 16.1),
+		18.0, 2.6, 2.4, 0)
+	# Central chamber dome and roof.
 	var dome := SphereMesh.new()
-	dome.radius = half_w * 0.5
-	dome.height = half_w * 0.9
-	dome.radial_segments = 20
+	dome.radius = 6.2
+	dome.height = 3.6
+	dome.radial_segments = 24
 	dome.rings = 8
 	var dome_instance := MeshInstance3D.new()
 	dome_instance.name = "ParliamentDome"
 	dome_instance.mesh = dome
-	dome_instance.material_override = _mat("parliament_dome", color.darkened(0.12), 0.6, 0.3)
-	dome_instance.position = Vector3(x, height * 0.58, z)
+	dome_instance.material_override = _kit.material("roof_copper")
+	dome_instance.position = Vector3(x + 6.0, 17.2, z - 3.0)
 	parent.add_child(dome_instance)
-
-
-func _stadium(parent: Node3D, x: float, z: float, half_w: float, half_d: float, height: float) -> void:
-	var outer := CylinderMesh.new()
-	outer.top_radius = half_w
-	outer.bottom_radius = half_w * 1.05
-	outer.height = height
-	outer.radial_segments = 40
-	var stand := MeshInstance3D.new()
-	stand.name = "NyayoStands"
-	stand.mesh = outer
-	stand.material_override = _mat("stadium_concrete", Color(0.68, 0.66, 0.62), 0.9)
-	stand.position = Vector3(x, height * 0.5, z)
-	stand.scale = Vector3(1.0, 1.0, half_d / half_w)
-	parent.add_child(stand)
-	var pitch := CylinderMesh.new()
-	pitch.top_radius = half_w * 0.72
-	pitch.bottom_radius = half_w * 0.72
-	pitch.height = 1.2
-	pitch.radial_segments = 36
-	var pitch_instance := MeshInstance3D.new()
-	pitch_instance.name = "NyayoPitch"
-	pitch_instance.mesh = pitch
-	pitch_instance.material_override = _mat("pitch", Color(0.24, 0.5, 0.22), 1.0)
-	pitch_instance.position = Vector3(x, height - 0.4, z)
-	pitch_instance.scale = Vector3(1.0, 1.0, half_d / half_w)
-	parent.add_child(pitch_instance)
-	# Roof ring over the main stand.
-	var roof := CylinderMesh.new()
-	roof.top_radius = half_w * 1.08
-	roof.bottom_radius = half_w * 1.08
-	roof.height = 0.7
-	roof.radial_segments = 40
-	var roof_instance := MeshInstance3D.new()
-	roof_instance.name = "NyayoRoof"
-	roof_instance.mesh = roof
-	roof_instance.material_override = _mat("stadium_roof", Color(0.8, 0.82, 0.84), 0.6, 0.4)
-	roof_instance.position = Vector3(x, height + 1.4, z)
-	roof_instance.scale = Vector3(1.0, 1.0, half_d / half_w)
-	parent.add_child(roof_instance)
-	for index in 8:
-		var angle := TAU * float(index) / 8.0
-		_add_cylinder("NyayoMast", 0.22, 5.0,
-			Vector3(x + cos(angle) * half_w, height + 3.0, z + sin(angle) * half_d),
-			_mat("stadium_mast", Color(0.85, 0.86, 0.88), 0.5, 0.5), parent, 6)
-
-
-func _railway_station(parent: Node3D, x: float, z: float, half_w: float, half_d: float,
-		height: float, color: Color) -> void:
-	var brick := _mat("station_brick", color.lightened(0.05), 0.88)
-	_add_box_mat("StationBody", Vector3(half_w * 2.6, height * 0.8, half_d * 2.2),
-		Vector3(x, height * 0.4, z), brick, parent)
-	# Pitched roof: two slanted slabs.
+	_kit.add_cylinder("trim_stone", Transform3D(Basis(), Vector3(x + 6.0, 15.0, z - 3.0)),
+		6.6, 6.6, 1.6, 24, NairobiKit.TILE_TRIM)
+	# Clock tower: the silhouette anchor at the south end of the complex.
+	var tower_x := x - 10.0
+	var tower_z := z - 2.0
+	_kit.add_box("wall_cream", Transform3D(Basis(),
+		Vector3(tower_x, height * 0.5, tower_z)),
+		Vector3(7.6, height, 7.6), NairobiKit.TILE_WALL)
+	for band in 3:
+		_kit.add_box("trim_stone", Transform3D(Basis(),
+			Vector3(tower_x, 17.0 + band * 8.0, tower_z)), Vector3(8.2, 0.5, 8.2))
 	for side: float in [-1.0, 1.0]:
-		var slab := _add_box_mat("StationRoof", Vector3(half_w * 2.8, 0.35, half_d * 1.4),
-			Vector3(x, height * 0.85, z + side * half_d * 0.55),
-			_mat("station_roof", Color(0.36, 0.3, 0.27), 0.95), parent)
-		slab.rotation.x = side * 0.28
+		_kit.add_box("sign_amber", Transform3D(Basis(),
+			Vector3(tower_x + side * 3.84, height - 5.0, tower_z)),
+			Vector3(0.12, 2.0, 2.0))
+		_kit.add_box("sign_amber", Transform3D(Basis(),
+			Vector3(tower_x, height - 5.0, tower_z + side * 3.84)),
+			Vector3(2.0, 2.0, 0.12))
+	_kit.add_frustum("roof_copper", Transform3D(Basis(), Vector3(tower_x, height + 2.6, tower_z)),
+		Vector2(8.4, 8.4), Vector2(0.6, 0.6), 5.2)
+	_kit.add_box("metal_light", Transform3D(Basis(), Vector3(tower_x, height + 7.8, tower_z)),
+		Vector3(0.12, 5.0, 0.12))
+
+
+func _stadium(_parent: Node3D, x: float, z: float, _half_w: float, _half_d: float, height: float) -> void:
+	var ellipse := Basis().scaled(Vector3(1.0, 1.0, 0.66))
+	# Three stands that step *inward* as they rise, so the silhouette is a bowl
+	# with an open pitch instead of a mushroom of widening discs.
+	var tier_height := (height - 2.0) / 3.0
+	for tier in 3:
+		var bottom_radius := 31.0 - float(tier) * 3.0
+		var top_radius := bottom_radius - 3.0
+		var y := 1.0 + tier_height * (float(tier) + 0.5)
+		_kit.add_cylinder("wall_concrete", Transform3D(ellipse, Vector3(x, y, z)),
+			top_radius, bottom_radius, tier_height, 44, NairobiKit.TILE_WALL)
+	# Concourse ring, open pitch and a thin rim.
+	_kit.add_cylinder("trim_stone", Transform3D(ellipse, Vector3(x, 0.15, z)),
+		32.0, 32.0, 0.3, 44, NairobiKit.TILE_TRIM)
+	_kit.add_cylinder("shrub", Transform3D(ellipse, Vector3(x, 0.22, z)),
+		20.0, 20.0, 0.3, 40, Vector2(6, 6))
+	_kit.add_cylinder("trim_stone", Transform3D(ellipse, Vector3(x, height + 0.4, z)),
+		23.0, 22.0, 0.8, 44, NairobiKit.TILE_TRIM)
+	for index in 10:
+		var angle := TAU * float(index) / 10.0
+		var position := Vector3(x + cos(angle) * 27.0, height + 4.2, z + sin(angle) * 17.8)
+		_kit.add_box("metal_light", Transform3D(Basis(Vector3.UP, -angle), position),
+			Vector3(0.3, 6.0, 0.3))
+		_kit.add_box("lamp_warm", Transform3D(Basis(Vector3.UP, -angle),
+			position + Vector3(0.0, 3.1, 0.0)), Vector3(2.4, 1.0, 0.5))
+	for index in 6:
+		var angle := TAU * float(index) / 6.0 + 0.4
+		_queue_palm(Vector3(x + cos(angle) * 35.0, 0.0, z + sin(angle) * 24.0),
+			_rng.randf_range(0.9, 1.2))
+
+
+func _railway_station(_parent: Node3D, x: float, z: float, half_w: float, half_d: float,
+		height: float, _color: Color) -> void:
+	var body_h := height * 0.62
+	var width := half_w * 2.2
+	var depth := half_d * 2.0
+	_kit.add_box("wall_brick", Transform3D(Basis(), Vector3(x, body_h * 0.5, z)),
+		Vector3(width, body_h, depth), NairobiKit.TILE_WALL)
+	_kit.add_facades(Vector3(x, 0, z), width * 0.5, depth * 0.5, body_h,
+		"wall_brick", "glass_window", "trim_stone", 2.0)
+	_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, body_h + 0.3, z)),
+		Vector3(width + 1.4, 0.6, depth + 1.4), NairobiKit.TILE_TRIM)
+	# Twin pitched roofs over the concourse.
+	_kit.add_gable_roof("roof_tile", Transform3D(Basis(), Vector3(x, body_h + 0.6, z)),
+		width + 1.0, depth + 1.0, 4.4, 0)
+	# Platform canopy along the track side.
+	var canopy_y := body_h + 2.2
+	for index in 6:
+		var offset := (float(index) - 2.5) * 4.2
+		_kit.add_cylinder("metal_dark", Transform3D(Basis(),
+			Vector3(x + offset, canopy_y * 0.5, z - depth * 0.5 - 3.0)), 0.16, 0.13, canopy_y, 8)
+	_kit.add_box("trim_stone", Transform3D(Basis(),
+		Vector3(x, canopy_y + 0.2, z - depth * 0.5 - 3.4)),
+		Vector3(width * 0.95, 0.18, 6.0), NairobiKit.TILE_TRIM)
 	# Clock tower.
-	_add_box_mat("StationClockTower", Vector3(4.0, height * 1.35, 4.0),
-		Vector3(x + half_w * 1.0, height * 0.67, z - half_d * 0.6), brick, parent)
-	_add_cylinder("StationClock", 1.1, 0.4, Vector3(x + half_w * 1.0, height * 1.35, z - half_d * 0.6 + 2.1),
-		_emissive_mat("station_clock", Color(0.98, 0.95, 0.85), 1.2), parent, 16)
-	for index in 5:
-		_add_box_mat("StationWindow", Vector3(half_w * 0.24, 2.6, 0.2),
-			Vector3(x - half_w * 0.8 + float(index) * half_w * 0.4, height * 0.45, z + half_d * 1.11),
-			_mat("station_glass", Color(0.2, 0.26, 0.3), 0.35, 0.4), parent)
-
-
-func _afya_centre(parent: Node3D, x: float, z: float, half_w: float, half_d: float,
-		height: float, color: Color) -> void:
-	var facade := _mat("afya_facade", color, 0.55, 0.25, _facade_texture("office"),
-		Vector2(half_w / 5.0, height / 12.0))
-	_add_box_mat("AfyaTower", Vector3(half_w * 2.0, height * 0.8, half_d * 2.0),
-		Vector3(x, height * 0.4, z), facade, parent)
-	_add_box_mat("AfyaCrown", Vector3(half_w * 1.4, height * 0.2, half_d * 1.4),
-		Vector3(x, height * 0.9, z), _mat("afya_crown", color.darkened(0.2), 0.6, 0.2), parent)
+	var tower_x := x + width * 0.32
+	var tower_z := z - depth * 0.32
+	_kit.add_box("wall_brick", Transform3D(Basis(),
+		Vector3(tower_x, height * 0.72, tower_z)), Vector3(5.4, height * 1.44, 5.4), NairobiKit.TILE_WALL)
+	_kit.add_box("trim_stone", Transform3D(Basis(),
+		Vector3(tower_x, height * 1.45, tower_z)), Vector3(6.0, 0.6, 6.0))
+	_kit.add_gable_roof("roof_tile", Transform3D(Basis(),
+		Vector3(tower_x, height * 1.48, tower_z)), 6.0, 6.0, 2.8, 0)
 	for side: float in [-1.0, 1.0]:
-		_add_box_mat("AfyaWing", Vector3(half_w * 0.5, height * 0.5, half_d * 2.6),
-			Vector3(x + side * half_w * 1.25, height * 0.25, z),
-			_mat("afya_wing", color.lightened(0.1), 0.6, 0.2), parent)
+		_kit.add_box("sign_amber", Transform3D(Basis(),
+			Vector3(tower_x + side * 2.74, height * 1.28, tower_z)),
+			Vector3(0.1, 1.5, 1.5))
+	# Rails and platform edge.
+	for rail: float in [-1.0, 1.0]:
+		_kit.add_box("metal_dark", Transform3D(Basis(),
+			Vector3(x, 0.16, z - depth * 0.5 - 7.0 + rail * 0.8)),
+			Vector3(width * 1.1, 0.12, 0.14))
+	_kit.add_box("trim_stone", Transform3D(Basis(),
+		Vector3(x, 0.35, z - depth * 0.5 - 4.2)),
+		Vector3(width * 1.05, 0.55, 3.2), NairobiKit.TILE_TRIM)
+
+
+func _afya_centre(_parent: Node3D, x: float, z: float, half_w: float, half_d: float,
+		height: float, _color: Color) -> void:
+	var center := Vector3(x, 0.0, z)
+	var facing := _facing_for(x, z)
+	_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, 3.2, z)),
+		Vector3(half_w * 2.2, 6.4, half_d * 2.2), NairobiKit.TILE_WALL)
+	_kit.add_storefront(center, half_w * 1.1, half_d * 1.1, facing, 4.6, 1)
+	# The green glass cylinder that makes Afya Centre identifiable from Tom Mboya.
+	_kit.add_cylinder("glass_curtain", Transform3D(Basis(),
+		Vector3(x, 6.4 + (height - 6.4) * 0.5, z)), 9.4, 8.6, height - 6.4, 32, Vector2(3.0, 3.0))
+	for index in 12:
+		var angle := TAU * float(index) / 12.0
+		_kit.add_box("gold", Transform3D(Basis(Vector3.UP, -angle),
+			Vector3(x + cos(angle) * 9.5, 6.4 + (height - 6.4) * 0.5, z + sin(angle) * 9.5)),
+			Vector3(0.34, height - 6.4, 0.6))
+	_kit.add_cylinder("gold", Transform3D(Basis(), Vector3(x, height + 0.6, z)),
+		9.7, 9.4, 1.2, 32, NairobiKit.TILE_TRIM)
+	_kit.add_cylinder("wall_white", Transform3D(Basis(), Vector3(x, height + 3.2, z)),
+		4.2, 4.0, 4.0, 24, NairobiKit.TILE_WALL)
+	_kit.add_box("metal_light", Transform3D(Basis(), Vector3(x, height + 7.0, z)),
+		Vector3(0.3, 4.0, 0.3))
 
 
 func _mosque(parent: Node3D, x: float, z: float, half_w: float, half_d: float,
 		height: float, color: Color) -> void:
-	var white := _mat("mosque_white", color, 0.55)
-	_add_box_mat("JamiaHall", Vector3(half_w * 2.0, height * 0.55, half_d * 2.0),
-		Vector3(x, height * 0.275, z), white, parent)
+	var center := Vector3(x, 0.0, z)
+	var facing := _facing_for(x, z)
+	var body_h := height * 0.62
+	_kit.add_box("wall_white", Transform3D(Basis(), Vector3(x, body_h * 0.5, z)),
+		Vector3(half_w * 1.9, body_h, half_d * 1.9), NairobiKit.TILE_WALL)
+	_kit.add_facades(center, half_w * 0.95, half_d * 0.95, body_h,
+		"wall_white", "glass_window", "trim_stone", 3.0)
+	_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, body_h + 0.35, z)),
+		Vector3(half_w * 2.05, 0.7, half_d * 2.05), NairobiKit.TILE_TRIM)
+	# Main dome on a drum.
+	_kit.add_cylinder("trim_stone", Transform3D(Basis(), Vector3(x, body_h + 1.4, z)),
+		half_w * 0.8, half_w * 0.8, 1.6, 24, NairobiKit.TILE_TRIM)
 	var dome := SphereMesh.new()
-	dome.radius = half_w * 0.55
-	dome.height = half_w * 0.95
-	dome.radial_segments = 20
+	dome.radius = half_w * 0.82
+	dome.height = half_w * 1.05
+	dome.radial_segments = 24
 	dome.rings = 10
 	var dome_instance := MeshInstance3D.new()
 	dome_instance.name = "JamiaDome"
 	dome_instance.mesh = dome
-	dome_instance.material_override = _mat("mosque_dome", Color(0.85, 0.93, 0.86), 0.35, 0.35)
-	dome_instance.position = Vector3(x, height * 0.55 + half_w * 0.3, z)
+	dome_instance.material_override = _kit.material("metal_light")
+	dome_instance.position = Vector3(x, body_h + 2.2 + half_w * 0.2, z)
 	parent.add_child(dome_instance)
+	# Twin minarets with balconies and green caps.
 	for side: float in [-1.0, 1.0]:
-		_add_cylinder("JamiaMinaret", 1.1, height * 1.1,
-			Vector3(x + side * half_w * 0.8, height * 0.55, z + half_d * 0.75), white, parent, 12)
-		_add_cylinder("JamiaMinaretCap", 1.5, 0.9,
-			Vector3(x + side * half_w * 0.8, height * 1.15, z + half_d * 0.75),
-			_mat("mosque_cap", Color(0.5, 0.78, 0.55), 0.5, 0.3), parent, 12)
+		var mx := x + side * half_w * 0.78
+		var mz := z + half_d * 0.72
+		_kit.add_cylinder("wall_white", Transform3D(Basis(),
+			Vector3(mx, height * 0.62, mz)), 1.25, 1.0, height * 1.24, 16)
+		for band in 3:
+			_kit.add_cylinder("trim_stone", Transform3D(Basis(),
+				Vector3(mx, height * 0.42 + band * height * 0.28, mz)),
+				1.5, 1.5, 0.35, 16)
+		_kit.add_cylinder("roof_copper", Transform3D(Basis(),
+			Vector3(mx, height * 1.28, mz)), 1.45, 0.25, 3.2, 16)
+	# Arched entrance: two jambs and a lintel, with a recessed door.
+	var basis := Basis(Vector3(facing.z, 0.0, -facing.x), Vector3.UP, facing)
+	var front := center + facing * (half_d * 0.96)
+	_kit.add_box("trim_stone", Transform3D(basis, front + Vector3.UP * 2.6),
+		Vector3(5.4, 5.2, 0.6), NairobiKit.TILE_TRIM)
+	_kit.add_box("metal_dark", Transform3D(basis, front + facing * 0.34 + Vector3.UP * 2.4),
+		Vector3(3.4, 4.4, 0.12))
+	_kit.add_cylinder("trim_stone", Transform3D(basis,
+		front + facing * 0.34 + Vector3.UP * 4.6), 1.7, 1.7, 0.6, 16)
 
 
 func _park_monument(parent: Node3D, x: float, z: float, color: Color) -> void:
-	var plinth := _mat("park_plinth", Color(0.62, 0.6, 0.55), 0.85)
-	_add_box_mat("UhuruPlinth", Vector3(9.0, 2.0, 9.0), Vector3(x, 1.0, z), plinth, parent)
-	_add_cylinder("UhuruColumn", 1.3, 13.0, Vector3(x, 8.5, z), plinth, parent, 12)
+	_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, 0.4, z)),
+		Vector3(13.0, 0.8, 13.0), NairobiKit.TILE_TRIM)
+	_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, 1.6, z)),
+		Vector3(9.0, 2.0, 9.0), NairobiKit.TILE_TRIM)
+	_kit.add_cylinder("trim_stone", Transform3D(Basis(), Vector3(x, 8.0, z)),
+		1.5, 1.2, 11.0, 16)
 	for index in 4:
 		var angle := TAU * float(index) / 4.0
-		_add_box_mat("UhuruFrieze", Vector3(6.0, 1.4, 0.6),
-			Vector3(x + cos(angle) * 3.2, 3.0, z + sin(angle) * 3.2), _mat("park_frieze", color, 0.7), parent, -angle)
+		_kit.add_box("trim_stone", Transform3D(Basis(Vector3.UP, -angle),
+			Vector3(x + cos(angle) * 3.1, 3.1, z + sin(angle) * 3.1)),
+			Vector3(6.4, 1.4, 0.55), NairobiKit.TILE_TRIM)
 	var flame := SphereMesh.new()
 	flame.radius = 1.1
-	flame.height = 2.2
+	flame.height = 2.4
 	var flame_instance := MeshInstance3D.new()
 	flame_instance.name = "UhuruFlame"
 	flame_instance.mesh = flame
 	flame_instance.material_override = _emissive_mat("park_flame", Color(1.0, 0.6, 0.2), 2.2)
-	flame_instance.position = Vector3(x, 15.4, z)
+	flame_instance.position = Vector3(x, 15.5, z)
 	parent.add_child(flame_instance)
 
 
-func _archives(parent: Node3D, x: float, z: float, half_w: float, half_d: float,
-		height: float, color: Color) -> void:
-	var stone := _mat("archives_stone", color.darkened(0.15), 0.85)
-	_add_box_mat("ArchivesBody", Vector3(half_w * 2.0, height, half_d * 2.0),
-		Vector3(x, height * 0.5, z), stone, parent)
-	for index in 6:
-		var offset := (float(index) - 2.5) * (half_w * 1.8 / 6.0)
-		_add_box_mat("ArchivesBastion", Vector3(1.2, height * 1.12, 1.2),
-			Vector3(x + offset, height * 0.56, z + half_d),
-			_mat("archives_bastion", color.lightened(0.05), 0.85), parent)
-	_add_box_mat("ArchivesRoof", Vector3(half_w * 2.2, 0.8, half_d * 2.2),
-		Vector3(x, height + 0.4, z), _mat("archives_roof", Color(0.44, 0.38, 0.32), 0.9), parent)
+func _archives(_parent: Node3D, x: float, z: float, half_w: float, half_d: float,
+		height: float, _color: Color) -> void:
+	var center := Vector3(x, 0.0, z)
+	var facing := _facing_for(x, z)
+	var tangent := Vector3(facing.z, 0.0, -facing.x)
+	var basis := Basis(tangent, Vector3.UP, facing)
+	var body_h := height
+	_kit.add_box("wall_cream", Transform3D(Basis(), Vector3(x, body_h * 0.5, z)),
+		Vector3(half_w * 2.0, body_h, half_d * 2.0), NairobiKit.TILE_WALL)
+	_kit.add_facades(center, half_w, half_d, body_h, "wall_cream", "glass_window", "trim_stone", 4.2)
+	var front := center + facing * half_d
+	# Arcade: piers with deep arched openings, in the Nairobi colonial manner.
+	var bays := 6
+	var width := half_w * 2.0 if absf(facing.z) > 0.5 else half_d * 2.0
+	for index in bays + 1:
+		var offset := -width * 0.5 + float(index) * width / float(bays)
+		_kit.add_box("trim_stone", Transform3D(basis,
+			front + facing * 0.6 + tangent * offset + Vector3.UP * 2.1),
+			Vector3(0.7, 4.2, 1.2), NairobiKit.TILE_TRIM)
+	_kit.add_box("trim_stone", Transform3D(basis,
+		front + facing * 0.6 + Vector3.UP * 4.25), Vector3(width + 0.4, 0.5, 1.3), NairobiKit.TILE_TRIM)
+	_kit.add_box("glass_shop", Transform3D(basis, front - facing * 0.25 + Vector3.UP * 2.0),
+		Vector3(width * 0.92, 3.4, 0.1), Vector2(1, 1))
+	_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, body_h + 0.4, z)),
+		Vector3(half_w * 2.25, 0.8, half_d * 2.25), NairobiKit.TILE_TRIM)
+	_kit.add_gable_roof("roof_tile", Transform3D(Basis(), Vector3(x, body_h + 0.8, z)),
+		half_w * 2.1, half_d * 2.1, 3.4, 0)
+	# Corner bastions and a flagpole.
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_kit.add_box("trim_stone", Transform3D(Basis(),
+				Vector3(x + sx * half_w, body_h * 0.5 + 0.4, z + sz * half_d)),
+				Vector3(1.2, body_h + 0.8, 1.2))
+			_kit.add_box("roof_tile", Transform3D(Basis(),
+				Vector3(x + sx * half_w, body_h + 1.2, z + sz * half_d)),
+				Vector3(1.6, 0.4, 1.6))
+	_kit.add_box("metal_light", Transform3D(Basis(),
+		Vector3(x + half_w * 0.4, body_h + 5.0, z - half_d * 0.3)), Vector3(0.12, 7.6, 0.12))
+
+
+func _uon_towers(_parent: Node3D, x: float, z: float, half_w: float, half_d: float,
+		height: float, _color: Color) -> void:
+	var center := Vector3(x, 0.0, z)
+	var facing := _facing_for(x, z)
+	_kit.add_box("wall_concrete", Transform3D(Basis(), Vector3(x, 3.5, z)),
+		Vector3(half_w * 2.2, 7.0, half_d * 2.2), NairobiKit.TILE_WALL)
+	_kit.add_storefront(center, half_w * 1.1, half_d * 1.1, facing, 4.8, 2)
+	_kit.add_facades(center, half_w * 0.92, half_d * 0.92, height,
+		"wall_bluegrey", "glass_curtain", "trim_dark", 7.0, false)
+	for index in 8:
+		var y := 8.0 + float(index) * (height - 9.0) / 8.0
+		_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, y, z)),
+			Vector3(half_w * 1.9, 0.35, half_d * 1.9), NairobiKit.TILE_TRIM)
+	_kit.add_corner_fins(center, half_w * 0.92, half_d * 0.92, height, 7.0, "metal_dark")
+	_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, height + 0.5, z)),
+		Vector3(half_w * 1.7, 1.0, half_d * 1.7), NairobiKit.TILE_TRIM)
+	_kit.add_box("metal_light", Transform3D(Basis(), Vector3(x, height + 5.0, z)),
+		Vector3(0.25, 8.0, 0.25))
 
 
 # --- expressway --------------------------------------------------------------
@@ -862,32 +1255,70 @@ func _build_expressway(piers: Array) -> void:
 	var centre_z := (min_z + max_z) * 0.5
 	var concrete := _mat("expressway_concrete", Color(0.66, 0.66, 0.65), 0.88)
 	var soffit := _mat("expressway_soffit", Color(0.74, 0.73, 0.7), 0.95)
-	var asphalt := _mat("tarmac", Color(0.115, 0.122, 0.135), 0.72, 0.05)
+	var asphalt := _asphalt_material(Vector2(EXPRESSWAY_HALF_WIDTH * 2.0 / 4.0, length / 4.0))
+	var deck_top := EXPRESSWAY_DECK_Y + 0.275
 
 	# Deck slab (asphalt running surface on a concrete soffit).
 	_add_box_mat("ExpresswayDeck", Vector3(EXPRESSWAY_HALF_WIDTH * 2.0, 0.55, length),
 		Vector3(deck_x, EXPRESSWAY_DECK_Y, centre_z), asphalt, group)
 	_add_box_mat("ExpresswaySoffit", Vector3(EXPRESSWAY_HALF_WIDTH * 2.0 - 0.2, 0.35, length),
 		Vector3(deck_x, EXPRESSWAY_DECK_Y - 0.45, centre_z), soffit, group)
-	# Twin girders under the slab.
+	# Twin girders, plus a cross girder every 8 m so the underside reads as a
+	# real viaduct rather than a floating slab.
 	for side: float in [-1.0, 1.0]:
 		_add_box_mat("DeckGirder", Vector3(1.2, 1.1, length),
 			Vector3(deck_x + side * (EXPRESSWAY_HALF_WIDTH - 1.6), EXPRESSWAY_DECK_Y - 1.15, centre_z),
 			concrete, group)
-		# Edge beam + noise barrier along the deck edge.
+	var cross_z := min_z - 18.0
+	while cross_z < max_z + 18.0:
+		_kit.add_box("concrete", Transform3D(Basis(),
+			Vector3(deck_x, EXPRESSWAY_DECK_Y - 1.05, cross_z)),
+			Vector3(EXPRESSWAY_HALF_WIDTH * 2.0 - 1.0, 0.75, 0.7))
+		cross_z += 8.0
+	# Deck edge beams, concrete parapet and the noise barrier above it.
+	for side: float in [-1.0, 1.0]:
+		var edge_x := deck_x + side * EXPRESSWAY_HALF_WIDTH
 		_add_box_mat("EdgeBeam", Vector3(0.7, 0.9, length),
-			Vector3(deck_x + side * EXPRESSWAY_HALF_WIDTH, EXPRESSWAY_DECK_Y + 0.35, centre_z),
-			concrete, group)
-		_add_box_mat("NoiseBarrier", Vector3(0.25, 1.5, length),
-			Vector3(deck_x + side * EXPRESSWAY_HALF_WIDTH, EXPRESSWAY_DECK_Y + 1.5, centre_z),
-			_mat("barrier", Color(0.55, 0.62, 0.68, 0.85), 0.45, 0.2), group)
-		# Lane edge line on the deck.
-		_add_box_mat("DeckLine", Vector3(0.16, 0.02, length),
-			Vector3(deck_x + side * 6.4, EXPRESSWAY_DECK_Y + 0.3, centre_z),
-			_mat("paint", Color(0.92, 0.92, 0.88), 0.55), group)
-	# Soffit light strips: keeps the underside from reading as a void.
-	for index in 9:
-		var z := min_z - 8.0 + float(index) * (length / 9.0)
+			Vector3(edge_x, EXPRESSWAY_DECK_Y + 0.35, centre_z), concrete, group)
+		_kit.add_box("concrete", Transform3D(Basis(),
+			Vector3(edge_x, deck_top + 0.55, centre_z)), Vector3(0.5, 1.1, length))
+		_kit.add_box("metal_light", Transform3D(Basis(),
+			Vector3(edge_x, deck_top + 1.55, centre_z)), Vector3(0.12, 0.6, length))
+		_kit.add_box("glass_curtain", Transform3D(Basis(),
+			Vector3(edge_x, deck_top + 2.35, centre_z)), Vector3(0.16, 1.2, length),
+			Vector2(1, 1))
+		# Lane edge line and the dashed centre line.
+		_kit.add_box("paint", Transform3D(Basis(),
+			Vector3(deck_x + side * 6.4, deck_top + 0.01, centre_z)),
+			Vector3(0.16, 0.012, length - 4.0))
+	var dash_z := min_z - 18.0
+	while dash_z < max_z + 18.0:
+		_kit.add_box("paint", Transform3D(Basis(),
+			Vector3(deck_x, deck_top + 0.01, dash_z)), Vector3(0.14, 0.012, 3.0))
+		dash_z += 9.0
+	# Expansion joints across the deck.
+	var joint_z := min_z - 16.0
+	while joint_z < max_z + 16.0:
+		_kit.add_box("metal_dark", Transform3D(Basis(),
+			Vector3(deck_x, deck_top + 0.012, joint_z)),
+			Vector3(EXPRESSWAY_HALF_WIDTH * 1.9, 0.02, 0.28))
+		joint_z += 16.0
+	# Deck lighting on alternating edges.
+	var lamp_z := min_z - 12.0
+	var lamp_side := 1.0
+	while lamp_z < max_z + 12.0:
+		var lamp_x := deck_x + lamp_side * (EXPRESSWAY_HALF_WIDTH - 0.55)
+		_kit.add_box("metal_light", Transform3D(Basis(),
+			Vector3(lamp_x, deck_top + 2.7, lamp_z)), Vector3(0.16, 5.2, 0.16))
+		_kit.add_box("metal_light", Transform3D(Basis(),
+			Vector3(lamp_x - lamp_side * 0.55, deck_top + 5.3, lamp_z)), Vector3(1.3, 0.12, 0.12))
+		_kit.add_box("lamp_warm", Transform3D(Basis(),
+			Vector3(lamp_x - lamp_side * 1.15, deck_top + 5.18, lamp_z)), Vector3(0.5, 0.12, 0.34))
+		lamp_side = -lamp_side
+		lamp_z += 26.0
+	# Soffit light strips keep the underside from reading as a void.
+	for index in 10:
+		var z := min_z - 8.0 + float(index) * (length / 10.0)
 		_add_box_mat("SoffitLight", Vector3(EXPRESSWAY_HALF_WIDTH * 1.5, 0.08, 0.25),
 			Vector3(deck_x, EXPRESSWAY_DECK_Y - 0.65, z),
 			_emissive_mat("soffit_light", Color(1.0, 0.86, 0.66), 0.9), group)
@@ -900,11 +1331,19 @@ func _build_expressway(piers: Array) -> void:
 		var half_w := float(pier.get("half_w", 2.2))
 		var half_d := float(pier.get("half_d", 2.2))
 		for side: float in [-1.0, 1.0]:
-			_add_cylinder("Pier_%s_%d" % [pier.get("id", "?"), int(side)], half_w,
-				height, Vector3(x + side * 3.4, height * 0.5, z), concrete, group, 12)
-		_add_box_mat("PierCap_%s" % pier.get("id", "?"),
-			Vector3(EXPRESSWAY_HALF_WIDTH * 1.9, 0.9, half_d * 1.5),
-			Vector3(x, height + 0.45, z), concrete, group)
+			var column := Vector3(x + side * 3.4, height * 0.5, z)
+			# Tapered column with a base plinth and a flared pier cap.
+			_kit.add_cylinder("concrete", Transform3D(Basis(), column), half_w, half_w * 0.88,
+				height, 14, NairobiKit.TILE_WALL)
+			_kit.add_box("concrete", Transform3D(Basis(),
+				Vector3(column.x, 0.45, z)), Vector3(half_w * 2.4, 0.9, half_d * 2.4))
+			_kit.add_cylinder("metal_dark", Transform3D(Basis(),
+				Vector3(column.x, 2.4, z)), half_w * 1.02, half_w * 1.02, 0.14, 14)
+		_kit.add_frustum("concrete", Transform3D(Basis(),
+			Vector3(x, height + 0.35, z)), Vector2(EXPRESSWAY_HALF_WIDTH * 2.05, half_d * 1.7),
+			Vector2(EXPRESSWAY_HALF_WIDTH * 1.85, half_d * 1.5), 0.7)
+		_kit.add_box("metal_dark", Transform3D(Basis(),
+			Vector3(x, height + 0.82, z)), Vector3(EXPRESSWAY_HALF_WIDTH * 1.8, 0.22, half_d * 1.3))
 
 
 # --- park --------------------------------------------------------------------
@@ -919,21 +1358,102 @@ func _build_park(landmarks: Array) -> void:
 			continue
 		var x := float(landmark.get("x", 0.0))
 		var z := float(landmark.get("z", 0.0))
-		var lawn := PlaneMesh.new()
-		lawn.size = Vector2(120.0, 150.0)
-		var lawn_instance := MeshInstance3D.new()
-		lawn_instance.name = "ParkLawn"
-		lawn_instance.mesh = lawn
-		lawn_instance.material_override = _mat("park_lawn", Color(0.29, 0.46, 0.26), 1.0)
-		lawn_instance.position = Vector3(x - 20.0, 0.01, z + 30.0)
-		group.add_child(lawn_instance)
-		for index in 22:
-			var tree_x := x - 70.0 + _rng.randf_range(0.0, 110.0)
-			var tree_z := z - 25.0 + _rng.randf_range(0.0, 130.0)
-			if index % 3 == 0:
-				_queue_palm(Vector3(tree_x, 0.0, tree_z), _rng.randf_range(0.8, 1.25))
+		# Layered lawns instead of one flat green plane.
+		_lawn(group, Vector3(x - 22.0, 0.012, z + 24.0), Vector2(112.0, 118.0),
+			Color(0.33, 0.43, 0.27))
+		_lawn(group, Vector3(x - 6.0, 0.014, z + 96.0), Vector2(66.0, 48.0),
+			Color(0.36, 0.46, 0.28))
+		_lawn(group, Vector3(x - 56.0, 0.013, z + 108.0), Vector2(52.0, 44.0),
+			Color(0.3, 0.4, 0.25))
+		# Paved promenade along Uhuru Highway plus a cross walk to the monument.
+		_kit.add_box("path_gravel", Transform3D(Basis(),
+			Vector3(x + 34.0, 0.05, z + 40.0)), Vector3(4.6, 0.06, 190.0))
+		_kit.add_box("path_gravel", Transform3D(Basis(),
+			Vector3(x - 28.0, 0.05, z + 6.0)), Vector3(120.0, 0.06, 4.4))
+		_kit.add_box("path_gravel", Transform3D(Basis(),
+			Vector3(x - 44.0, 0.05, z + 72.0)), Vector3(4.0, 0.06, 100.0))
+		# Monument plaza.
+		_kit.add_box("path_gravel", Transform3D(Basis(),
+			Vector3(x, 0.04, z)), Vector3(34.0, 0.05, 34.0), NairobiKit.TILE_PAVE)
+		# The boating lake: an ellipse of dark water with a stone edge.
+		var lake := Vector3(x - 42.0, 0.0, z + 78.0)
+		_kit.add_cylinder("trim_stone", Transform3D(Basis().scaled(Vector3(1.0, 1.0, 0.62)),
+			lake + Vector3(0.0, 0.06, 0.0)), 27.0, 27.0, 0.12, 40, NairobiKit.TILE_TRIM)
+		_kit.add_cylinder("water", Transform3D(Basis().scaled(Vector3(1.0, 1.0, 0.62)),
+			lake + Vector3(0.0, 0.11, 0.0)), 25.6, 25.6, 0.05, 40, Vector2(1, 1))
+		# Path lighting, benches and planting along the promenade.
+		for index in 9:
+			var pz := z - 42.0 + float(index) * 20.0
+			_queue_street_lamp(Vector3(x + 30.5, 0.0, pz), Vector3.LEFT)
+		for index in 7:
+			var pz := z - 30.0 + float(index) * 24.0
+			_queue_prop("bench_seat", Transform3D(Basis(Vector3.UP, -PI * 0.5),
+				Vector3(x + 31.9, 0.5, pz)))
+			_queue_prop("bench_legs", Transform3D(Basis(Vector3.UP, -PI * 0.5),
+				Vector3(x + 31.9, 0.26, pz)))
+			_queue_prop("bin", Transform3D(Basis(), Vector3(x + 33.4, 0.0, pz + 1.6)))
+		for index in 8:
+			var pz := z - 20.0 + float(index) * 16.0
+			_queue_prop("flower_bed", Transform3D(Basis(), Vector3(x + 28.4, 0.0, pz)))
+			_queue_prop("shrub_low", Transform3D(Basis(), Vector3(x + 28.4, 0.35, pz)))
+		# Tree grove: clustered species, never a grid of identical spheres.
+		var placed := 0
+		var attempts := 0
+		while placed < 44 and attempts < 160:
+			attempts += 1
+			var tx := x - 84.0 + _rng.randf_range(0.0, 116.0)
+			var tz := z - 24.0 + _rng.randf_range(0.0, 156.0)
+			var lake_distance := Vector2(tx - lake.x, (tz - lake.z) / 0.62).length()
+			if lake_distance < 30.0:
+				continue
+			if absf(tx - (x + 34.0)) < 4.5 or absf(tz - (z + 6.0)) < 4.5:
+				continue
+			if Vector2(tx - x, tz - z).length() < 22.0:
+				continue
+			placed += 1
+			var roll := _rng.randf()
+			if roll < 0.22:
+				_queue_palm(Vector3(tx, 0.0, tz), _rng.randf_range(0.85, 1.25))
+			elif roll < 0.86:
+				_queue_jacaranda(Vector3(tx, 0.0, tz), _rng.randf_range(0.75, 1.35))
 			else:
-				_queue_jacaranda(Vector3(tree_x, 0.0, tree_z), _rng.randf_range(0.75, 1.3))
+				_queue_jacaranda(Vector3(tx, 0.0, tz), _rng.randf_range(0.55, 0.7))
+		# Low hedge along the highway edge, outside the carriageway.
+		for index in 46:
+			var hz := z - 52.0 + float(index) * 4.6
+			_queue_prop("hedge", Transform3D(Basis(), Vector3(x + 35.5, 0.0, hz)))
+		# Park entrance sign on the pavement edge, facing Uhuru Highway.
+		var gate := Node3D.new()
+		gate.name = "ParkEntrance"
+		gate.position = Vector3(x + 36.2, 0.0, z - 26.0)
+		gate.rotation.y = PI * 0.5
+		group.add_child(gate)
+		_add_box_mat("ParkSignFrame", Vector3(4.6, 1.1, 0.12), Vector3(0.0, 3.1, 0.0),
+			_mat("park_sign_frame", Color(0.1, 0.24, 0.14), 0.7), gate)
+		for side: float in [-1.0, 1.0]:
+			_add_box_mat("ParkSignPost", Vector3(0.14, 2.6, 0.14), Vector3(side * 1.9, 1.3, 0.0),
+				_mat("park_sign_frame", Color(0.1, 0.24, 0.14), 0.7), gate)
+		var sign := Label3D.new()
+		sign.name = "ParkSign"
+		sign.text = "UHURU PARK"
+		sign.font_size = 64
+		sign.pixel_size = 0.0075
+		sign.modulate = Color(0.96, 0.93, 0.82)
+		sign.shaded = false
+		sign.double_sided = false
+		sign.position = Vector3(0.0, 3.1, 0.08)
+		gate.add_child(sign)
+
+
+func _lawn(parent: Node3D, position: Vector3, size: Vector2, color: Color) -> void:
+	var lawn := PlaneMesh.new()
+	lawn.size = size
+	var instance := MeshInstance3D.new()
+	instance.name = "ParkLawn"
+	instance.mesh = lawn
+	instance.material_override = _mat("lawn_%s" % color.to_html(), color, 1.0)
+	instance.position = position
+	parent.add_child(instance)
 
 
 # --- street furniture --------------------------------------------------------
@@ -952,30 +1472,48 @@ func _build_street_props(track: Dictionary) -> void:
 		var counter := 0
 		while distance < end:
 			var side: float = -1.0 if counter % 2 == 0 else 1.0
-			var offset: float = side * (width * 0.5 + 3.0)
+			var offset: float = side * (width * 0.5 + 5.4)
 			var position := Vector3(coord + offset, 0.0, distance) if along_z \
 				else Vector3(distance, 0.0, coord + offset)
 			var toward := Vector3(-side, 0.0, 0.0) if along_z else Vector3(0.0, 0.0, -side)
 			_queue_street_lamp(position, toward)
-			_queue_bollard(position + Vector3(0.0, 0.0, 1.2) if along_z else position + Vector3(1.2, 0.0, 0.0))
+			if counter % 3 == 1:
+				_queue_prop("bollard", Transform3D(Basis(),
+					position + (Vector3(0.0, 0.0, 1.2) if along_z else Vector3(1.2, 0.0, 0.0))))
+			if counter % 4 == 2:
+				_queue_prop("planter", Transform3D(Basis(),
+					position + (Vector3(0.0, 0.0, -2.2) if along_z else Vector3(-2.2, 0.0, 0.0))))
+			if counter % 5 == 3:
+				_queue_prop("bin", Transform3D(Basis(),
+					position + (Vector3(0.0, 0.0, -3.4) if along_z else Vector3(-3.4, 0.0, 0.0))))
 			counter += 1
 			distance += 34.0
-		# Palms along medians for the boulevard feel.
-		if bool(street.get("has_median", false)):
-			var median_z := start + 14.0
-			while median_z < end - 14.0:
-				_queue_palm(Vector3(coord, 0.22, median_z) if along_z else Vector3(median_z, 0.22, coord),
-					_rng.randf_range(0.75, 1.05))
-				median_z += 26.0
-		# Kerbside jacarandas every other lamp post.
+		# Kerbside jacarandas and drain grates between the lamps.
 		var tree_distance := start + 17.0
 		while tree_distance < end - 12.0:
-			var side_offset := width * 0.5 + 4.6
-			if _rng.randf() < 0.45:
+			var side_offset := width * 0.5 + 4.8
+			if _rng.randf() < 0.55:
 				var position := Vector3(coord + side_offset, 0.17, tree_distance) if along_z \
 					else Vector3(tree_distance, 0.17, coord + side_offset)
-				_queue_jacaranda(position, _rng.randf_range(0.7, 1.15))
-			tree_distance += 31.0
+				_queue_jacaranda(position, _rng.randf_range(0.62, 0.9))
+			tree_distance += 44.0
+		var drain_distance := start + 9.0
+		while drain_distance < end:
+			for side: float in [-1.0, 1.0]:
+				var position := Vector3(coord + side * (width * 0.5 + 0.35), 0.0, drain_distance) if along_z \
+					else Vector3(drain_distance, 0.0, coord + side * (width * 0.5 + 0.35))
+				_queue_prop("drain_grate", Transform3D(Basis(Vector3.UP, 0.0 if along_z else PI * 0.5), position))
+			drain_distance += 27.0
+		# Palms along medians for the boulevard feel.
+		if bool(street.get("has_median", false)):
+			var median_distance := start + 14.0
+			while median_distance < end - 14.0:
+				_queue_palm(Vector3(coord, 0.22, median_distance) if along_z \
+					else Vector3(median_distance, 0.22, coord), _rng.randf_range(0.8, 1.1))
+				median_distance += 26.0
+		# Kenyan blue street-name boards at both ends of the street.
+		_build_street_sign(street, start, true)
+		_build_street_sign(street, end, false)
 
 	# Matatu stops at the four busiest kerbs.
 	var stops: Array[Vector3] = [
@@ -991,8 +1529,39 @@ func _build_street_props(track: Dictionary) -> void:
 		var x := float(pier.get("x", 0.0))
 		var z := float(pier.get("z", 0.0))
 		for side: float in [-1.0, 1.0]:
-			_queue_bollard(Vector3(x + side * 6.5, 0.0, z + 2.8))
-			_queue_bollard(Vector3(x + side * 6.5, 0.0, z - 2.8))
+			_queue_prop("bollard", Transform3D(Basis(), Vector3(x + side * 6.5, 0.0, z + 2.8)))
+			_queue_prop("bollard", Transform3D(Basis(), Vector3(x + side * 6.5, 0.0, z - 2.8)))
+
+
+func _build_street_sign(street: Dictionary, along: float, at_start: bool) -> void:
+	var axis := str(street.get("axis", "ns"))
+	var coord := float(street.get("coord", 0.0))
+	var width := float(street.get("width", 20.0))
+	var name := str(street.get("name", "")).to_upper()
+	if name.is_empty():
+		return
+	var offset := width * 0.5 + 2.6
+	var position := Vector3(coord + offset, 0.0, along) if axis == "ns" \
+		else Vector3(along, 0.0, coord - offset)
+	var group := Node3D.new()
+	group.name = "StreetSign"
+	group.position = position
+	group.rotation.y = 0.0 if axis == "ns" else PI * 0.5
+	add_child(group)
+	_add_box_mat("SignPost", Vector3(0.1, 2.6, 0.1), Vector3(0.0, 1.3, 0.0),
+		_mat("sign_post", Color(0.22, 0.24, 0.25), 0.5, 0.5), group)
+	_add_box_mat("SignBoard", Vector3(2.4, 0.56, 0.08), Vector3(0.0, 2.55, 0.0),
+		_mat("sign_blue", Color(0.05, 0.22, 0.4), 0.6), group)
+	var label := Label3D.new()
+	label.name = "SignText"
+	label.text = name
+	label.font_size = 40
+	label.pixel_size = 0.008
+	label.modulate = Color(0.94, 0.96, 0.98)
+	label.shaded = false
+	label.double_sided = false
+	label.position = Vector3(0.0, 2.55, 0.05)
+	group.add_child(label)
 
 
 func _build_matatu_stop(position: Vector3, rotation: float) -> void:
@@ -1002,23 +1571,27 @@ func _build_matatu_stop(position: Vector3, rotation: float) -> void:
 	group.rotation.y = rotation
 	add_child(group)
 	var frame := _mat("stop_frame", Color(0.16, 0.18, 0.2), 0.6, 0.4)
-	var roof := _mat("stop_roof", Color(0.14, 0.55, 0.55), 0.55, 0.2)
+	var roof := _mat("stop_roof", Color(0.05, 0.42, 0.42), 0.55, 0.2)
 	for side: float in [-1.0, 1.0]:
 		_add_box_mat("StopPost", Vector3(0.16, 3.0, 0.16), Vector3(side * 2.2, 1.5, 0.0), frame, group)
-	_add_box_mat("StopRoof", Vector3(4.8, 0.16, 2.4), Vector3(0.0, 3.05, 0.0), roof, group)
-	_add_box_mat("StopBench", Vector3(3.6, 0.12, 0.6), Vector3(0.0, 0.55, -0.5), frame, group)
-	_add_box_mat("StopBack", Vector3(4.4, 1.4, 0.08), Vector3(0.0, 1.5, -1.1),
-		_mat("stop_glass", Color(0.5, 0.7, 0.72, 0.55), 0.15, 0.2), group)
+	_add_box_mat("StopRoof", Vector3(5.2, 0.18, 2.6), Vector3(0.0, 3.05, 0.0), roof, group)
+	# Route-coloured fascia along the shelter edge.
+	_add_box_mat("StopFascia", Vector3(5.2, 0.3, 0.12), Vector3(0.0, 3.22, 1.24),
+		_mat("stop_accent", Color(0.95, 0.6, 0.1), 0.7), group)
+	_add_box_mat("StopBench", Vector3(3.6, 0.14, 0.62), Vector3(0.0, 0.55, -0.5), frame, group)
+	_add_box_mat("StopBenchBack", Vector3(3.6, 0.5, 0.08), Vector3(0.0, 0.82, -0.82), frame, group)
+	_add_box_mat("StopBack", Vector3(4.6, 1.6, 0.08), Vector3(0.0, 1.55, -1.15),
+		_mat("stop_glass", Color(0.4, 0.58, 0.6), 0.15, 0.2), group)
 	var sign := Label3D.new()
 	sign.name = "StopSign"
 	sign.text = "MATATU 111"
 	sign.font_size = 64
-	sign.pixel_size = 0.006
-	sign.modulate = Color(1.0, 0.95, 0.7)
+	sign.pixel_size = 0.0065
+	sign.modulate = Color(1.0, 0.94, 0.68)
 	sign.outline_modulate = Color(0.05, 0.05, 0.05)
 	sign.outline_size = 10
 	sign.shaded = false
-	sign.position = Vector3(0.0, 2.55, 0.6)
+	sign.position = Vector3(0.0, 2.88, 0.9)
 	group.add_child(sign)
 
 
@@ -1026,36 +1599,51 @@ func _queue_street_lamp(position: Vector3, toward: Vector3) -> void:
 	var rotation := 0.0 if absf(toward.x) > 0.5 else PI * 0.5
 	var basis := Basis(Vector3.UP, rotation)
 	_queue_prop("lamp_pole", Transform3D(basis, position))
-	var arm := position + toward * 1.5 + Vector3(0.0, 6.4, 0.0)
+	var arm := position + toward * 1.35 + Vector3(0.0, 8.05, 0.0)
 	_queue_prop("lamp_arm", Transform3D(basis, arm))
-	_queue_prop("lamp_head", Transform3D(basis, arm + toward * 0.55 + Vector3(0.0, -0.12, 0.0)))
+	_queue_prop("lamp_head", Transform3D(basis, arm + toward * 0.7 + Vector3(0.0, -0.1, 0.0)))
+	if _rng.randf() < 0.3:
+		_queue_prop("lamp_banner", Transform3D(basis, position + Vector3(0.0, 5.2, 0.0)))
 
 
 func _queue_traffic_light(x: float, z: float, rotation: float) -> void:
-	if _count_prop("traffic_pole") > 40:
+	if _count_prop("traffic_pole") > 44:
 		return
 	var basis := Basis(Vector3.UP, rotation)
 	_queue_prop("traffic_pole", Transform3D(basis, Vector3(x, 0.0, z)))
-	_queue_prop("traffic_head", Transform3D(basis, Vector3(x, 3.6, z) + basis * Vector3(0.0, 0.0, -0.2)))
+	_queue_prop("traffic_arm", Transform3D(basis, Vector3(x, 4.35, z) + basis * Vector3(1.7, 0.0, 0.0)))
+	var head := Vector3(x, 4.05, z) + basis * Vector3(3.2, 0.0, 0.0)
+	_queue_prop("traffic_head", Transform3D(basis, head))
+	_queue_prop("signal_red", Transform3D(basis, head + basis * Vector3(0.0, 0.3, -0.18)))
+	_queue_prop("signal_amber", Transform3D(basis, head + basis * Vector3(0.0, 0.0, -0.18)))
+	_queue_prop("signal_green", Transform3D(basis, head + basis * Vector3(0.0, -0.3, -0.18)))
 
 
 func _queue_palm(position: Vector3, scale_factor: float) -> void:
 	var basis := Basis().scaled(Vector3(scale_factor, scale_factor, scale_factor))
-	_queue_prop("palm_trunk", Transform3D(basis, position))
+	# CylinderMesh is centred on its origin: lift the trunk so its base sits on
+	# the ground and its top meets the fronds instead of burying half of it.
+	_queue_prop("palm_trunk", Transform3D(basis, position + Vector3(0.0, 2.7 * scale_factor, 0.0)))
 	var top := position + Vector3(0.0, 5.2 * scale_factor, 0.0)
-	for index in 5:
-		var angle := TAU * float(index) / 5.0 + _rng.randf_range(-0.2, 0.2)
-		var frond_basis := Basis(Vector3.UP, angle) * Basis(Vector3.RIGHT, -0.45) \
+	for index in 7:
+		var angle := TAU * float(index) / 7.0 + _rng.randf_range(-0.16, 0.16)
+		var frond_basis := Basis(Vector3.UP, angle) * Basis(Vector3.RIGHT, -0.52) \
 			* Basis().scaled(Vector3(scale_factor, scale_factor, scale_factor))
-		_queue_prop("palm_frond", Transform3D(frond_basis, top + Vector3(cos(angle) * 1.0, 0.15, sin(angle) * 1.0) * scale_factor))
+		var offset := Vector3(cos(angle) * 1.1, 0.16, sin(angle) * 1.1) * scale_factor
+		_queue_prop("palm_frond", Transform3D(frond_basis, top + offset))
 
 
 func _queue_jacaranda(position: Vector3, scale_factor: float) -> void:
 	var basis := Basis().scaled(Vector3(scale_factor, scale_factor, scale_factor))
-	_queue_prop("tree_trunk", Transform3D(basis, position))
-	_queue_prop("jacaranda_canopy", Transform3D(basis, position + Vector3(0.0, 3.6 * scale_factor, 0.0)))
-	_queue_prop("jacaranda_canopy", Transform3D(basis, position + Vector3(0.9, 4.3, 0.4) * scale_factor))
-	_queue_prop("jacaranda_canopy", Transform3D(basis, position + Vector3(-0.8, 4.1, -0.5) * scale_factor))
+	_queue_prop("tree_trunk", Transform3D(basis, position + Vector3(0.0, 1.75 * scale_factor, 0.0)))
+	# Leafy green with occasional jacaranda bloom, hashed from the position so
+	# the avenue is deterministic and never one flat colour.
+	var palette := ["tree_canopy", "tree_canopy", "tree_canopy_deep", "jacaranda_canopy"]
+	var pick := absi(int(position.x * 0.7) + int(position.z * 1.3)) % palette.size()
+	var group: String = palette[pick]
+	_queue_prop(group, Transform3D(basis, position + Vector3(0.0, 3.7 * scale_factor, 0.0)))
+	_queue_prop(group, Transform3D(basis, position + Vector3(1.1, 4.5, 0.5) * scale_factor))
+	_queue_prop(group, Transform3D(basis, position + Vector3(-0.9, 4.2, -0.6) * scale_factor))
 
 
 func _queue_bollard(position: Vector3) -> void:
@@ -1083,64 +1671,143 @@ func _prop_mesh(group: String) -> Array:
 			var dash := BoxMesh.new()
 			dash.size = Vector3(0.14, 0.012, 3.0)
 			return [dash, _mat("paint", Color(0.92, 0.92, 0.88), 0.55)]
+		"dash_ew":
+			var dash_ew := BoxMesh.new()
+			dash_ew.size = Vector3(3.0, 0.012, 0.14)
+			return [dash_ew, _mat("paint", Color(0.92, 0.92, 0.88), 0.55)]
 		"bollard":
 			var bollard := CylinderMesh.new()
 			bollard.top_radius = 0.12
-			bollard.bottom_radius = 0.14
-			bollard.height = 0.95
-			bollard.radial_segments = 8
-			return [bollard, _mat("bollard", Color(0.85, 0.72, 0.24), 0.6, 0.2)]
+			bollard.bottom_radius = 0.15
+			bollard.height = 1.0
+			bollard.radial_segments = 10
+			return [bollard, _mat("bollard", Color(0.82, 0.68, 0.2), 0.6, 0.2)]
 		"lamp_pole":
 			var pole := CylinderMesh.new()
-			pole.top_radius = 0.1
-			pole.bottom_radius = 0.15
-			pole.height = 6.6
-			pole.radial_segments = 8
-			return [pole, _mat("lamp_pole", Color(0.24, 0.26, 0.28), 0.55, 0.6)]
+			pole.top_radius = 0.085
+			pole.bottom_radius = 0.16
+			pole.height = 8.2
+			pole.radial_segments = 10
+			return [pole, _mat("lamp_pole", Color(0.22, 0.24, 0.26), 0.5, 0.65)]
 		"lamp_arm":
 			var arm := BoxMesh.new()
-			arm.size = Vector3(1.7, 0.12, 0.12)
-			return [arm, _mat("lamp_pole", Color(0.24, 0.26, 0.28), 0.55, 0.6)]
+			arm.size = Vector3(1.5, 0.1, 0.1)
+			return [arm, _mat("lamp_pole", Color(0.22, 0.24, 0.26), 0.5, 0.65)]
 		"lamp_head":
 			var head := BoxMesh.new()
-			head.size = Vector3(0.75, 0.16, 0.32)
-			return [head, _emissive_mat("lamp_glow", Color(1.0, 0.9, 0.72), 1.1)]
+			head.size = Vector3(0.85, 0.16, 0.34)
+			return [head, _emissive_mat("lamp_glow", Color(1.0, 0.9, 0.72), 1.25)]
+		"lamp_banner":
+			var banner := BoxMesh.new()
+			banner.size = Vector3(0.06, 1.4, 0.7)
+			return [banner, _mat("banner", Color(0.06, 0.36, 0.36), 0.9)]
 		"traffic_pole":
 			var tpole := CylinderMesh.new()
-			tpole.top_radius = 0.09
-			tpole.bottom_radius = 0.12
-			tpole.height = 3.8
-			tpole.radial_segments = 8
-			return [tpole, _mat("traffic_pole", Color(0.18, 0.19, 0.2), 0.5, 0.5)]
+			tpole.top_radius = 0.08
+			tpole.bottom_radius = 0.13
+			tpole.height = 4.4
+			tpole.radial_segments = 10
+			return [tpole, _mat("traffic_pole", Color(0.16, 0.17, 0.18), 0.5, 0.5)]
+		"traffic_arm":
+			var tarm := BoxMesh.new()
+			tarm.size = Vector3(3.4, 0.11, 0.11)
+			return [tarm, _mat("traffic_pole", Color(0.16, 0.17, 0.18), 0.5, 0.5)]
 		"traffic_head":
 			var thead := BoxMesh.new()
-			thead.size = Vector3(0.34, 0.95, 0.28)
-			return [thead, _emissive_mat("traffic_head", Color(0.2, 0.85, 0.35), 0.8)]
+			thead.size = Vector3(0.34, 1.06, 0.3)
+			return [thead, _mat("signal_body", Color(0.11, 0.12, 0.12), 0.7)]
+		"signal_red":
+			var red := SphereMesh.new()
+			red.radius = 0.12
+			red.height = 0.12
+			red.radial_segments = 10
+			red.rings = 4
+			return [red, _emissive_mat("signal_red", Color(0.85, 0.08, 0.06), 0.35)]
+		"signal_amber":
+			var amber := SphereMesh.new()
+			amber.radius = 0.12
+			amber.height = 0.12
+			amber.radial_segments = 10
+			amber.rings = 4
+			return [amber, _emissive_mat("signal_amber", Color(1.0, 0.55, 0.05), 0.35)]
+		"signal_green":
+			var green := SphereMesh.new()
+			green.radius = 0.12
+			green.height = 0.12
+			green.radial_segments = 10
+			green.rings = 4
+			return [green, _emissive_mat("signal_green", Color(0.1, 0.9, 0.35), 2.0)]
+		"planter":
+			var planter := BoxMesh.new()
+			planter.size = Vector3(1.1, 0.7, 1.1)
+			return [planter, _mat("planter", Color(0.6, 0.58, 0.53), 0.95)]
+		"shrub_low":
+			var shrub := SphereMesh.new()
+			shrub.radius = 0.55
+			shrub.height = 0.8
+			shrub.radial_segments = 8
+			shrub.rings = 5
+			return [shrub, _mat("shrub", Color(0.23, 0.4, 0.19), 0.95)]
+		"bin":
+			var bin := CylinderMesh.new()
+			bin.top_radius = 0.28
+			bin.bottom_radius = 0.24
+			bin.height = 0.95
+			bin.radial_segments = 12
+			return [bin, _mat("bin", Color(0.09, 0.31, 0.22), 0.7, 0.2)]
+		"bench_seat":
+			var seat := BoxMesh.new()
+			seat.size = Vector3(2.2, 0.1, 0.55)
+			return [seat, _mat("bench", Color(0.36, 0.24, 0.15), 0.9)]
+		"bench_legs":
+			var legs := BoxMesh.new()
+			legs.size = Vector3(1.8, 0.45, 0.4)
+			return [legs, _mat("bench_leg", Color(0.2, 0.21, 0.22), 0.6, 0.4)]
+		"hedge":
+			var hedge := BoxMesh.new()
+			hedge.size = Vector3(4.4, 0.95, 1.0)
+			return [hedge, _mat("hedge", Color(0.2, 0.36, 0.16), 1.0)]
+		"flower_bed":
+			var bed := BoxMesh.new()
+			bed.size = Vector3(2.6, 0.28, 1.4)
+			return [bed, _mat("flower_soil", Color(0.3, 0.23, 0.16), 1.0)]
+		"drain_grate":
+			var grate := BoxMesh.new()
+			grate.size = Vector3(0.9, 0.03, 0.5)
+			return [grate, _mat("grate", Color(0.16, 0.17, 0.18), 0.65, 0.55)]
 		"palm_trunk":
 			var trunk := CylinderMesh.new()
-			trunk.top_radius = 0.16
-			trunk.bottom_radius = 0.24
+			trunk.top_radius = 0.15
+			trunk.bottom_radius = 0.25
 			trunk.height = 5.4
 			trunk.radial_segments = 8
 			return [trunk, _mat("palm_trunk", Color(0.44, 0.38, 0.3), 0.95)]
 		"palm_frond":
-			var frond := BoxMesh.new()
-			frond.size = Vector3(2.6, 0.06, 0.55)
-			return [frond, _mat("palm_frond", Color(0.26, 0.44, 0.2), 0.9)]
+			var frond := PrismMesh.new()
+			frond.size = Vector3(2.8, 0.07, 0.62)
+			return [frond, _mat("palm_frond", Color(0.24, 0.42, 0.19), 0.9)]
 		"tree_trunk":
 			var ttrunk := CylinderMesh.new()
-			ttrunk.top_radius = 0.2
-			ttrunk.bottom_radius = 0.28
-			ttrunk.height = 3.4
-			ttrunk.radial_segments = 7
-			return [ttrunk, _mat("tree_trunk", Color(0.32, 0.26, 0.2), 0.95)]
-		"jacaranda_canopy":
+			ttrunk.top_radius = 0.17
+			ttrunk.bottom_radius = 0.29
+			ttrunk.height = 3.6
+			ttrunk.radial_segments = 8
+			return [ttrunk, _mat("tree_trunk", Color(0.3, 0.24, 0.19), 0.95)]
+		"jacaranda_canopy", "tree_canopy", "tree_canopy_deep":
+			# Broad, slightly flattened umbrella crown. Palette is split across
+			# material groups (not MultiMesh colours) so every backend keeps it.
 			var canopy := SphereMesh.new()
-			canopy.radius = 2.4
-			canopy.height = 3.4
-			canopy.radial_segments = 8
+			canopy.radius = 2.8
+			canopy.height = 3.0
+			canopy.radial_segments = 7
 			canopy.rings = 5
-			return [canopy, _mat("jacaranda", Color(0.52, 0.38, 0.68), 0.9)]
+			match group:
+				"jacaranda_canopy":
+					return [canopy, _mat("jacaranda", Color(0.56, 0.45, 0.68), 0.95)]
+				"tree_canopy":
+					return [canopy, _mat("canopy_leaf", Color(0.31, 0.44, 0.24), 0.95)]
+				_:
+					return [canopy, _mat("canopy_leaf_deep", Color(0.24, 0.35, 0.19), 0.95)]
 		_:
 			var fallback := BoxMesh.new()
 			fallback.size = Vector3.ONE
@@ -1161,9 +1828,20 @@ func _flush_props() -> void:
 		var multimesh := MultiMesh.new()
 		multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		multimesh.mesh = mesh
+		var tinted := group == "jacaranda_canopy"
+		# Colour buffers must be enabled before the instance count is allocated.
+		multimesh.use_colors = tinted
 		multimesh.instance_count = transforms.size()
+		if tinted:
+			var tinted_material := (material as StandardMaterial3D).duplicate() as StandardMaterial3D
+			tinted_material.vertex_color_use_as_albedo = true
+			material = tinted_material
 		for index in transforms.size():
 			multimesh.set_instance_transform(index, transforms[index])
+			if tinted:
+				var shift := sin(float(index) * 2.399) * 0.5 + 0.5
+				multimesh.set_instance_color(index,
+					Color(0.9 + shift * 0.2, 0.92 + shift * 0.12, 1.0 - shift * 0.1))
 		var instance := MultiMeshInstance3D.new()
 		instance.name = group
 		instance.multimesh = multimesh
