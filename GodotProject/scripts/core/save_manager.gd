@@ -33,6 +33,14 @@ static func default_document() -> Dictionary:
 			"control_opacity": 0.75,
 			"target_fps": 60,
 			"show_performance_overlay": false,
+			"graphics_quality": "high",
+			"master_volume": 0.9,
+			"music_volume": 0.7,
+			"vehicle_volume": 0.9,
+			"effects_volume": 0.85,
+			"ambience_volume": 0.6,
+			"ui_volume": 0.8,
+			"vehicle_paints": {},
 		},
 		"ghost": {},
 	}
@@ -87,6 +95,8 @@ static func sanitize(raw: Variant) -> Dictionary:
 
 
 static func _sanitize_setting(key: String, raw: Variant, fallback: Variant) -> Variant:
+	if raw == null:
+		return fallback
 	match key:
 		"steering_sensitivity", "accel_sensitivity", "brake_sensitivity":
 			var value := float(raw)
@@ -103,6 +113,22 @@ static func _sanitize_setting(key: String, raw: Variant, fallback: Variant) -> V
 		"target_fps":
 			var fps := int(raw)
 			return fps if fps in [30, 60, 120] else fallback
+		"graphics_quality":
+			var quality := str(raw)
+			return quality if quality in ["low", "medium", "high"] else fallback
+		"vehicle_paints":
+			var paints: Dictionary = {}
+			if raw is Dictionary:
+				for vehicle_id: Variant in (raw as Dictionary).keys():
+					var index := int((raw as Dictionary)[vehicle_id])
+					if index >= 0 and index <= 7:
+						paints[str(vehicle_id)] = index
+			return paints
+		"master_volume", "music_volume", "vehicle_volume", "effects_volume", "ambience_volume", "ui_volume":
+			var level := float(raw)
+			if not is_finite(level):
+				return fallback
+			return clampf(level, 0.0, 1.0)
 		_:
 			return fallback
 

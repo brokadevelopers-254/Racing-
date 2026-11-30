@@ -21,6 +21,8 @@ boot_splash/show_image=false
 GameManager="*res://scripts/core/game_manager.gd"
 SaveManager="*res://scripts/core/save_manager.gd"
 SettingsManager="*res://scripts/core/settings_manager.gd"
+AudioManager="*res://scripts/audio/audio_manager.gd"
+GraphicsProfile="*res://scripts/core/graphics_profile.gd"
 
 [display]
 
