@@ -67,11 +67,17 @@ func _build_viewport() -> void:
 
 	key_light = DirectionalLight3D.new()
 	key_light.name = "KeyLight"
-	key_light.rotation_degrees = Vector3(-52.0, -38.0, 0.0)
+	# Key comes from the camera's front-quarter, not from behind the car: the old
+	# yaw lit the far side and left the showroom face in shadow.
+	key_light.rotation_degrees = Vector3(-46.0, 138.0, 0.0)
 	key_light.light_color = Color(1.0, 0.95, 0.88)
-	key_light.light_energy = 2.1
+	key_light.light_energy = 1.45
 	key_light.shadow_enabled = true
-	key_light.directional_shadow_max_distance = 24.0
+	key_light.directional_shadow_max_distance = 20.0
+	# The aero and livery panels sit a few millimetres off the body; without a
+	# generous normal bias they shadow-acne into black shards on the bonnet.
+	key_light.shadow_bias = 0.04
+	key_light.shadow_normal_bias = 2.0
 	stage_root.add_child(key_light)
 
 	var rim := SpotLight3D.new()
@@ -85,9 +91,9 @@ func _build_viewport() -> void:
 
 	var fill := OmniLight3D.new()
 	fill.name = "FillLight"
-	fill.position = Vector3(4.6, 2.2, 3.2)
-	fill.light_color = Color(1.0, 0.66, 0.38)
-	fill.light_energy = 4.5
+	fill.position = Vector3(5.2, 2.6, -3.0)
+	fill.light_color = Color(1.0, 0.72, 0.46)
+	fill.light_energy = 2.4
 	fill.omni_range = 14.0
 	stage_root.add_child(fill)
 
@@ -125,9 +131,16 @@ func _build_viewport() -> void:
 	ring.position = Vector3(0.0, 0.02, 0.0)
 	stage_root.add_child(ring)
 
-	# Dark cyclorama wall so the vehicle silhouette never floats in the void.
-	var backdrop := QuadMesh.new()
-	backdrop.size = Vector2(30.0, 14.0)
+	# Dark cyclorama drum around the whole stage. A flat wall behind the car would
+	# block the wide "far" camera that the LOD check needs, so the backdrop is a
+	# large inward-facing cylinder the camera always sits inside of.
+	var backdrop := CylinderMesh.new()
+	backdrop.top_radius = 34.0
+	backdrop.bottom_radius = 34.0
+	backdrop.height = 22.0
+	backdrop.radial_segments = 48
+	backdrop.cap_top = false
+	backdrop.cap_bottom = false
 	var backdrop_instance := MeshInstance3D.new()
 	backdrop_instance.name = "Cyclorama"
 	backdrop_instance.mesh = backdrop
@@ -136,7 +149,7 @@ func _build_viewport() -> void:
 	backdrop_material.roughness = 1.0
 	backdrop_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	backdrop_instance.material_override = backdrop_material
-	backdrop_instance.position = Vector3(0.0, 6.0, -12.0)
+	backdrop_instance.position = Vector3(0.0, 5.0, 0.0)
 	stage_root.add_child(backdrop_instance)
 
 	turntable = Node3D.new()
@@ -168,14 +181,14 @@ func _make_environment() -> Environment:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.42, 0.48, 0.58)
-	environment.ambient_light_energy = 0.85
+	environment.ambient_light_energy = 1.0
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure = 1.05
+	environment.tonemap_exposure = 1.0
 	environment.glow_enabled = true
-	environment.glow_intensity = 0.55
+	environment.glow_intensity = 0.32
 	environment.glow_bloom = 0.12
-	environment.glow_hdr_threshold = 0.92
+	environment.glow_hdr_threshold = 1.15
 	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	environment.fog_enabled = true
 	environment.fog_light_color = Color(0.06, 0.07, 0.09)
@@ -222,8 +235,22 @@ func set_paint(color: Color) -> void:
 func set_camera_preset(preset: String) -> void:
 	if camera == null:
 		return
-	_radius = 5.2 if preset == "detail" else 8.1
-	_lift = 1.55 if preset == "detail" else 2.35
+	# Distances are chosen from the car's bounding sphere (~2.6 m) against the
+	# 42-degree vertical FOV: closer than ~7.1 m the roof and shadow are cropped.
+	_radius = 8.6 if preset == "detail" else 11.2
+	_lift = 1.8 if preset == "detail" else 2.7
+	# The main menu draws its text column over the left ~45% of the screen, so
+	# the hero camera shifts the frustum right instead of parking the car behind
+	# the buttons.
+	camera.h_offset = -3.4 if preset == "menu" else 0.0
+	if preset == "menu":
+		_radius = 12.6
+		_lift = 2.9
+	# "far" is the LOD evidence shot: past 26 m the car must swap to its LOD1
+	# mesh, which is what the garage stage shows here.
+	if preset == "far":
+		_radius = 30.0
+		_lift = 7.5
 	camera_orbit = true
 
 

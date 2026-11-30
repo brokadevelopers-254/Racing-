@@ -52,7 +52,7 @@ def materials() -> dict:
     return {
         "paint": mat("paint", (0.92, 0.33, 0.05), 0.55, 0.25),
         "paint_accent": mat("paint_accent", (0.98, 0.80, 0.09), 0.45, 0.28),
-        "glass": mat("glass", (0.07, 0.10, 0.14), 0.30, 0.08, alpha=0.55, double=True),
+        "glass": mat("glass", (0.20, 0.26, 0.34), 0.15, 0.06, alpha=0.38, double=True),
         "tyre": mat("tyre", (0.035, 0.035, 0.04), 0.0, 0.92),
         "rim": mat("rim", (0.42, 0.44, 0.47), 0.88, 0.30),
         "rim_dark": mat("rim_dark", (0.06, 0.06, 0.07), 0.5, 0.55),
@@ -62,7 +62,7 @@ def materials() -> dict:
         "lamp_lens": mat("lamp_lens", (1.0, 0.97, 0.88), 0.1, 0.12, emissive=(0.95, 0.92, 0.80)),
         "lamp_tail": mat("lamp_tail", (0.72, 0.06, 0.05), 0.1, 0.25, emissive=(0.85, 0.06, 0.04)),
         "lamp_amber": mat("lamp_amber", (0.9, 0.45, 0.05), 0.1, 0.3, emissive=(0.75, 0.35, 0.02)),
-        "interior": mat("interior", (0.06, 0.06, 0.065), 0.0, 0.85),
+        "interior": mat("interior", (0.11, 0.11, 0.12), 0.0, 0.85),
         "caliper": mat("caliper", (0.85, 0.10, 0.08), 0.4, 0.35),
         "disc": mat("disc", (0.28, 0.28, 0.30), 0.8, 0.45),
         "livery_a": mat("livery_a", (0.06, 0.42, 0.55), 0.3, 0.35),
@@ -210,8 +210,8 @@ def wheel_mesh(builder: MeshBuilder, radius: float, width: float, rim_ratio: flo
 
     rim_r = r * rim_ratio
     if detail == 0:
-        # Wheel face, polished lip, hub and five spokes.
-        builder.cylinder("rim", (half * 0.42, 0.0, 0.0), rim_r * 0.96, width * 0.14, "x", 20, caps=True)
+        # Recessed dark barrel behind the spokes, polished lip, hub and five spokes.
+        builder.cylinder("rim_dark", (half * 0.14, 0.0, 0.0), rim_r * 0.90, width * 0.10, "x", 20, caps=True)
         builder.revolve(
             "rim",
             (0.0, 0.0, 0.0),
@@ -277,6 +277,69 @@ def mirror(builder: MeshBuilder, side: float, x: float, y: float, z: float, scal
     builder.box("glass", (side * (x + 0.15 * scale), y + 0.02, z), (0.02, 0.07 * scale, 0.055 * scale))
 
 
+def arch_flare(
+    builder: MeshBuilder,
+    side: float,
+    centre_z: float,
+    wheel_radius: float,
+    arch_radius: float = 0.50,
+    material: str = "paint",
+    segments: int = 7,
+    x: float = 0.945,
+    depth: float = 0.22,
+    liner: bool = True,
+) -> None:
+    """A raised wheel-arch lip: short tangent boxes swept over the tyre.
+
+    The hull already cuts a real arch; without a proud lip the opening still
+    reads as a hole punched in a slab. These segments sit just outside the tyre
+    so the fender has a visible edge from the garage and the chase camera.
+    """
+    for index in range(segments):
+        angle = math.pi * (0.10 + 0.80 * index / max(segments - 1, 1))
+        y = wheel_radius + arch_radius * math.sin(angle)
+        z = centre_z + arch_radius * math.cos(angle)
+        builder.box(material, (side * x, y, z), (0.095, depth, 0.050), (-angle, 0.0, 0.0))
+    # Arch inner liner, so looking through the opening never shows daylight.
+    if liner:
+        height = arch_radius * 1.25
+        builder.box("grille", (side * (x - 0.11), 0.06 + height * 0.5, centre_z), (0.02, height, arch_radius * 1.15))
+
+
+def roof_stripes(builder: MeshBuilder, rows: list, min_y: float = 0.0, material: str = "livery_white") -> None:
+    """Two livery stripes painted on the crown, following the roof rake."""
+    for (z_a, w_a, _y0_a, y1_a), (z_b, w_b, _y0_b, y1_b) in zip(rows, rows[1:]):
+        if y1_a < min_y or y1_b < min_y:
+            continue
+        for offset in (-0.19, 0.13):
+            half_a = 0.60 * w_a
+            half_b = 0.60 * w_b
+            # Keep the stripe inside the crown and clamp near the screen rake.
+            if abs(offset) + 0.05 > half_a or abs(offset) + 0.05 > half_b:
+                continue
+            builder.quad(
+                material,
+                (offset, y1_a + 0.008, z_a),
+                (offset + 0.06, y1_a + 0.008, z_a),
+                (offset + 0.06, y1_b + 0.008, z_b),
+                (offset, y1_b + 0.008, z_b),
+            )
+
+
+def bonnet_stripes(builder: MeshBuilder, rows: list, z_from: float, z_to: float) -> None:
+    """Twin stripes down the bonnet, clipped to the interpolated top line."""
+    stations = [row for row in rows if z_from <= row[0] <= z_to]
+    for (z_a, w_a, _y0_a, y1_a), (z_b, w_b, _y0_b, y1_b) in zip(stations, stations[1:]):
+        for offset in (-0.20, 0.14):
+            builder.quad(
+                "livery_white",
+                (offset, y1_a + 0.006, z_a),
+                (offset + 0.06, y1_a + 0.006, z_a),
+                (offset + 0.06, y1_b + 0.006, z_b),
+                (offset, y1_b + 0.006, z_b),
+            )
+
+
 def cabin_interior(builder: MeshBuilder, width: float, z_front: float, z_back: float, belt_y: float, roof_y: float) -> None:
     """Seats, dash and steering wheel, sized to read through tinted glass."""
     span = abs(z_back - z_front)
@@ -303,89 +366,162 @@ def cabin_interior(builder: MeshBuilder, width: float, z_front: float, z_back: f
 # --- vehicle: Safari Rally GT ----------------------------------------------
 
 
+def strut(builder: MeshBuilder, material: str, x: float, y0: float, z0: float, y1: float, z1: float, width: float, thickness: float) -> None:
+    """A box aligned between two points in the YZ plane (pillars, cage bars)."""
+    length = math.hypot(y1 - y0, z1 - z0)
+    angle = math.atan2(z1 - z0, y1 - y0)
+    builder.box(material, (x, (y0 + y1) * 0.5, (z0 + z1) * 0.5), (width, length, thickness), (angle, 0.0, 0.0))
+
+
 def build_rally(detail: int) -> tuple:
+    """Safari Rally GT: widebody AWD coupe with a full aero and livery pass.
+
+    Authored parametrically (no Blender in this environment). Every addition is
+    driven by shared helpers so LOD1/LOD2 stay inside their triangle budgets:
+    silhouette, flares and lamps are kept at every LOD; panel lines, roundels,
+    cage, seats and aero furniture are LOD0 only.
+    """
     b = MeshBuilder()
     rows = [
-        (-2.18, 0.78, 0.30, 0.60),
-        (-2.05, 0.88, 0.26, 0.70),
-        (-1.90, 0.92, 0.23, 0.76),
-        (-1.55, 0.94, 0.20, 0.80),
-        (-1.10, 0.94, 0.19, 0.83),
-        (-0.70, 0.94, 0.18, 0.85),
-        (-0.10, 0.94, 0.18, 0.86),
-        (0.70, 0.94, 0.19, 0.86),
-        (1.35, 0.94, 0.20, 0.85),
-        (1.85, 0.92, 0.23, 0.82),
-        (2.10, 0.86, 0.27, 0.74),
-        (2.18, 0.72, 0.31, 0.62),
+        (-2.22, 0.72, 0.32, 0.54),
+        (-2.12, 0.84, 0.27, 0.66),
+        (-1.98, 0.90, 0.23, 0.74),
+        (-1.72, 0.93, 0.20, 0.79),
+        (-1.34, 0.94, 0.19, 0.82),
+        (-0.96, 0.94, 0.18, 0.845),
+        (-0.62, 0.94, 0.18, 0.855),
+        (-0.05, 0.94, 0.18, 0.865),
+        (0.62, 0.94, 0.18, 0.865),
+        (1.10, 0.94, 0.19, 0.855),
+        (1.36, 0.94, 0.20, 0.835),
+        (1.72, 0.93, 0.23, 0.80),
+        (2.04, 0.88, 0.26, 0.75),
+        (2.17, 0.79, 0.30, 0.64),
+        (2.23, 0.68, 0.33, 0.55),
     ]
     front_z, rear_z = -1.34, 1.36
-    b.loft("paint", body_sections(rows, 0.58, [(front_z, 0.53), (rear_z, 0.53)]))
+    b.loft("paint", body_sections(rows, 0.60, [(front_z, 0.44), (rear_z, 0.46)]))
+    # Greenhouse is deliberately narrower than the body: a full-width canopy
+    # reads as a bubble car, not a rally coupe.
     cabin = [
-        (-0.94, 0.62, 0.79, 0.86),
-        (-0.72, 0.78, 0.79, 1.02),
-        (-0.36, 0.86, 0.79, 1.22),
-        (0.05, 0.88, 0.79, 1.30),
-        (0.62, 0.88, 0.79, 1.305),
-        (1.05, 0.84, 0.795, 1.24),
-        (1.40, 0.74, 0.80, 1.06),
-        (1.56, 0.60, 0.81, 0.90),
+        (-1.00, 0.50, 0.79, 0.855),
+        (-0.80, 0.65, 0.79, 1.02),
+        (-0.42, 0.73, 0.79, 1.21),
+        (0.02, 0.755, 0.79, 1.30),
+        (0.60, 0.755, 0.79, 1.315),
+        (1.06, 0.72, 0.795, 1.245),
+        (1.42, 0.63, 0.80, 1.05),
+        (1.58, 0.50, 0.81, 0.89),
     ]
     b.loft("glass", cabin_sections(cabin))
-    # Roof skin, sunk into the glass loft so it never reads as a floating plate,
-    # plus roof rails along the top edge of the side glass.
-    # Roof crown panel and pillars. The pillars are tilted to the same
-    # tumblehome as the glass, so they hug the greenhouse instead of standing
-    # proud of it; the crown is only a few millimetres thick and never floats.
-    roof_skin(b, cabin, min_y=1.20)
+    roof_skin(b, cabin, min_y=1.19)
+    roof_stripes(b, cabin, min_y=1.19)
+    bonnet_stripes(b, rows, -1.72, -0.70)
+    # Belt rail and chrome window trim, then the pillars themselves.
     for side in (-1.0, 1.0):
-        b.box("paint", (side * 0.878, 0.825, 0.24), (0.05, 0.045, 2.34))
-    for side in (-1.0, 1.0):
-        b.box("chrome", (side * 0.87, 0.865, 0.10), (0.03, 0.025, 1.30))
-    cabin_interior(b, 0.84, -0.70, 1.20, 0.80, 1.28)
-
-    # Front end.
-    b.box("grille", (0.0, 0.52, -2.185), (0.90, 0.20, 0.05))
-    for index in range(4):
-        b.box("chrome", (0.0, 0.45 + 0.05 * index, -2.205), (0.84, 0.016, 0.03))
-    b.box("trim", (0.0, 0.345, -2.14), (1.30, 0.16, 0.10))
-    b.box("trim", (0.0, 0.235, -2.08), (1.72, 0.045, 0.22))
-    for side in (-1.0, 1.0):
-        b.box("trim", (side * 0.80, 0.26, -2.06), (0.05, 0.15, 0.24))
-        lamp(b, (side * 0.50, 0.66, -2.145), (0.36, 0.10, 0.07))
-        b.box("lamp_lens", (side * 0.36, 0.585, -2.19), (0.24, 0.022, 0.02))
-        b.box("lamp_amber", (side * 0.68, 0.585, -2.18), (0.07, 0.026, 0.02))
-    b.box("trim", (0.0, 0.44, -2.19), (0.28, 0.14, 0.04))
-
-    # Sides.
-    for side in (-1.0, 1.0):
-        b.box("trim", (side * 0.905, 0.255, 0.05), (0.075, 0.09, 2.20))
-        b.box("paint_accent", (side * 0.945, 0.36, 0.05), (0.02, 0.05, 1.90))
+        b.box("paint", (side * 0.876, 0.825, 0.26), (0.045, 0.045, 2.30))
+        b.box("chrome", (side * 0.868, 0.868, 0.12), (0.028, 0.022, 1.32))
         if detail <= 1:
-            mirror(b, side, 0.88, 0.90, -0.72)
-        if detail == 0:
-            b.box("trim", (side * 0.945, 0.58, -0.18), (0.012, 0.40, 0.012))
-            b.box("trim", (side * 0.945, 0.58, 0.74), (0.012, 0.40, 0.012))
-            b.box("chrome", (side * 0.948, 0.70, 0.28), (0.014, 0.035, 0.13))
-
-    # Rear end.
-    b.box("trim", (0.0, 0.345, 2.13), (1.34, 0.16, 0.10))
-    b.box("trim", (0.0, 0.225, 2.11), (1.64, 0.045, 0.20))
+            b.box("trim", (side * 0.872, 1.005, 0.12), (0.030, 0.012, 1.06))          # window seal
+    cabin_interior(b, 0.72, -0.70, 1.20, 0.80, 1.28)
+    if detail <= 1:
+        # B-pillars split the side glass; without them the greenhouse is one
+        # continuous dark band.
+        for side in (-1.0, 1.0):
+            b.box("paint", (side * 0.744, 1.045, 0.42), (0.030, 0.40, 0.085))
+    if detail == 0:
+        # Roll cage, buckets and a wheel you can actually see through the glass.
+        for side in (-1.0, 1.0):
+            strut(b, "trim", side * 0.63, 0.80, 0.72, 1.27, 0.80, 0.045, 0.045)
+            strut(b, "trim", side * 0.63, 0.80, 0.70, 1.24, 0.10, 0.040, 0.040)
+            strut(b, "trim", side * 0.70, 0.84, -0.42, 1.22, -0.10, 0.038, 0.038)
+            b.box("interior", (side * 0.30, 0.98, 0.28), (0.40, 0.34, 0.16))
+            b.box("interior", (side * 0.30, 1.14, 0.40), (0.36, 0.30, 0.10))
+        b.box("interior", (0.0, 0.865, -0.34), (1.10, 0.10, 0.34))                 # dash
+        b.cylinder("rim_dark", (-0.34, 1.02, -0.30), 0.15, 0.03, "z", 14, caps=True)
+        b.box("trim", (-0.34, 0.99, -0.40), (0.05, 0.05, 0.24))
+    # --- Front end -------------------------------------------------------
+    b.box("grille", (0.0, 0.44, -2.175), (1.10, 0.24, 0.07))
+    slats = 4 if detail == 0 else 2
+    for index in range(slats):
+        b.box("chrome", (0.0, 0.35 + 0.06 * index, -2.205), (1.00, 0.014, 0.03))
+    b.box("paint_accent", (0.0, 0.50, -2.20), (0.20, 0.06, 0.02))                 # badge bar
+    b.box("grille", (0.0, 0.27, -2.15), (1.44, 0.09, 0.10))
+    if detail <= 1:
+        b.box("grille", (0.0, 0.26, -2.20), (1.46, 0.15, 0.10))                    # front valance
+    b.box("grille", (0.0, 0.20, -2.19), (1.72, 0.030, 0.26))                      # splitter
     for side in (-1.0, 1.0):
-        lamp(b, (side * 0.50, 0.70, 2.16), (0.34, 0.10, 0.06), "grille", "lamp_tail", 1.0)
-        b.box("trim", (side * 0.26, 0.21, 2.17), (0.05, 0.11, 0.09))
-    b.box("lamp_tail", (0.0, 0.755, 2.18), (0.50, 0.035, 0.02))
-    exhaust(b, (0.34, 0.335, 2.26), 0.058, 0.15)
-    exhaust(b, (0.50, 0.335, 2.26), 0.058, 0.15)
-
-    # Wing.
+        if detail <= 1:
+            b.box("trim", (side * 0.90, 0.22, -2.30), (0.035, 0.10, 0.26))        # fence
+            b.box("trim", (side * 0.72, 0.24, -2.28), (0.16, 0.018, 0.16))           # canard
+        lamp(b, (side * 0.50, 0.665, -2.155), (0.38, 0.105, 0.075))
+        b.box("lamp_lens", (side * 0.38, 0.585, -2.195), (0.26, 0.020, 0.02))     # DRL
+        b.box("lamp_amber", (side * 0.70, 0.585, -2.185), (0.07, 0.024, 0.02))
+        b.box("grille", (side * 0.52, 0.395, -2.175), (0.26, 0.14, 0.05))         # brake duct
+        b.box("trim", (side * 0.80, 0.24, -2.08), (0.05, 0.16, 0.24))
+    # Bonnet: scoop plus two louvre panels.
+    b.box("paint", (0.0, 0.878, -0.92), (0.34, 0.045, 0.42))
+    b.box("grille", (0.0, 0.895, -0.72), (0.28, 0.022, 0.10))
+    for side in (-1.0, 1.0):
+        for index in range(3 if detail == 0 else 1):
+            louvre_z = -1.30 - 0.09 * index
+            hood_y = _lerp_rows(rows, louvre_z)[2]
+            b.box("trim", (side * 0.46, hood_y + 0.012, louvre_z), (0.30, 0.012, 0.045))
+    if detail == 0:
+        # Wipers parked on the screen.
+        for side in (-1.0, 1.0):
+            b.box("trim", (side * 0.28, 1.075, -0.765), (0.46, 0.012, 0.016), (0.62, 0.0, 0.0))
+    # --- Sides -----------------------------------------------------------
+    for side in (-1.0, 1.0):
+        if detail <= 1:
+            b.box("trim", (side * 0.905, 0.19, 0.02), (0.070, 0.075, 2.28))           # sill
+            b.box("paint", (side * 0.948, 0.30, 0.02), (0.020, 0.075, 1.86))          # skirt
+            b.box("livery_a", (side * 0.952, 0.40, 0.06), (0.012, 0.045, 1.50))
+            b.box("livery_b", (side * 0.952, 0.455, 0.06), (0.010, 0.014, 1.50))
+            b.box("trim", (side * 0.944, 0.62, 0.05), (0.008, 0.010, 2.90))          # crease
+        segments = 7 if detail == 0 else (5 if detail == 1 else 3)
+        arch_flare(b, side, front_z, 0.36, 0.435, "paint", segments, liner=detail <= 1)
+        arch_flare(b, side, rear_z, 0.36, 0.455, "paint", segments, liner=detail <= 1)
+        if detail <= 1:
+            mirror(b, side, 0.885, 0.93, -0.70, 1.05)
+            b.box("lamp_amber", (side * 0.975, 0.885, -0.70), (0.02, 0.018, 0.10))
+        if detail == 0:
+            # Door cut lines, handles, roundel and a small vent behind the front arch.
+            b.box("trim", (side * 0.944, 0.50, 0.10), (0.006, 0.46, 0.010))
+            b.box("trim", (side * 0.944, 0.50, 0.84), (0.006, 0.46, 0.010))
+            b.box("chrome", (side * 0.950, 0.70, 0.52), (0.020, 0.030, 0.13))
+            b.cylinder("livery_white", (side * 0.955, 0.60, 0.38), 0.215, 0.010, "x", 20, caps=True)
+            b.cylinder("livery_a", (side * 0.960, 0.60, 0.38), 0.170, 0.010, "x", 20, caps=True)
+            b.cylinder("livery_white", (side * 0.965, 0.60, 0.38), 0.125, 0.010, "x", 16, caps=True)
+            b.box("grille", (side * 0.940, 0.55, -0.98), (0.014, 0.10, 0.26))
+            for index in range(3):
+                b.box("chrome", (side * 0.946, 0.52 + 0.03 * index, -0.98), (0.010, 0.010, 0.24))
+    # --- Rear end --------------------------------------------------------
+    if detail <= 1:
+        b.box("trim", (0.0, 0.31, 2.185), (1.56, 0.16, 0.10))                     # rear valance
+    b.box("trim", (0.0, 0.20, 2.18), (1.80, 0.030, 0.24))
+    for index in range(5 if detail == 0 else 2):
+        b.box("trim", (-0.56 + 0.28 * index, 0.16, 2.10), (0.035, 0.10, 0.24))
+    b.box("trim", (0.0, 0.36, 2.17), (1.44, 0.18, 0.08))
+    b.box("plate", (0.0, 0.52, 2.225), (0.46, 0.13, 0.012))
+    for side in (-1.0, 1.0):
+        lamp(b, (side * 0.50, 0.70, 2.17), (0.36, 0.105, 0.06), "grille", "lamp_tail", 1.0)
+        b.box("lamp_tail", (side * 0.50, 0.615, 2.20), (0.30, 0.018, 0.02))
+        b.box("trim", (side * 0.26, 0.19, 2.20), (0.05, 0.10, 0.08))
+    b.box("lamp_tail", (0.0, 0.79, 2.185), (0.52, 0.030, 0.02))                  # third brake light
+    exhaust(b, (0.34, 0.325, 2.28), 0.058, 0.15)
+    exhaust(b, (0.50, 0.325, 2.28), 0.058, 0.15)
+    if detail == 0:
+        b.box("lamp_amber", (-0.80, 0.28, 2.25), (0.07, 0.05, 0.10))              # tow hook
+    # --- Wing ------------------------------------------------------------
     if detail <= 1:
         for side in (-1.0, 1.0):
-            b.box("trim", (side * 0.46, 0.93, 1.90), (0.06, 0.18, 0.10))
-        b.box("paint", (0.0, 1.01, 1.92), (1.40, 0.045, 0.28))
-        b.box("paint_accent", (0.0, 1.025, 2.02), (1.42, 0.02, 0.045))
+            strut(b, "trim", side * 0.46, 0.86, 1.92, 1.03, 1.98, 0.055, 0.10)
+        b.box("paint", (0.0, 1.055, 1.99), (1.40, 0.045, 0.30))
+        b.box("paint_accent", (0.0, 1.072, 2.09), (1.42, 0.018, 0.045))
+        b.box("grille", (0.0, 1.058, 1.84), (1.30, 0.030, 0.06))                  # gurney slot
         for side in (-1.0, 1.0):
-            b.box("trim", (side * 0.70, 1.01, 1.92), (0.03, 0.14, 0.30))
+            b.box("paint", (side * 0.70, 1.062, 1.99), (0.03, 0.16, 0.32))
         if detail == 0:
             for side in (-1.0, 1.0):
                 b.box("trim", (side * 0.26, 0.845, -1.15), (0.24, 0.02, 0.32))
@@ -398,10 +534,10 @@ def build_rally(detail: int) -> tuple:
         "wheel_front_z": front_z,
         "wheel_rear_z": rear_z,
         "rim_ratio": 0.66,
-        "exhaust_points": [(0.34, 0.335, 2.32), (0.50, 0.335, 2.32)],
-        "headlight_points": [(-0.50, 0.66, -2.19), (0.50, 0.66, -2.19)],
+        "exhaust_points": [(0.34, 0.325, 2.34), (0.50, 0.325, 2.34)],
+        "headlight_points": [(-0.50, 0.665, -2.21), (0.50, 0.665, -2.21)],
         "body_half_width": 0.94,
-        "length": 4.36,
+        "length": 4.38,
         "height": 1.33,
     }
 

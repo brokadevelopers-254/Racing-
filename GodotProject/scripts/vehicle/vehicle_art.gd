@@ -12,6 +12,12 @@ extends RefCounted
 const MANIFEST_PATH := "res://data/vehicle_art.json"
 
 static var _manifest: Dictionary = {}
+## Imported GLB scenes, keyed by path. Every LOD switch reuses the parsed
+## resource instead of hitting the filesystem again.
+static var _packed_cache: Dictionary = {}
+## Incremented only on a real disk/ResourceLoader hit; the LOD regression suite
+## asserts it stops growing once a model is cached.
+static var scene_load_count: int = 0
 
 
 static func manifest() -> Dictionary:
@@ -70,18 +76,39 @@ static func model_path(vehicle_id: String, lod: int = 0) -> String:
 	return ""
 
 
-## Instantiates the LOD-0 GLB for a vehicle. Returns null when the asset is
-## absent or unreadable, which every caller treats as "use the fallback".
-static func instantiate(vehicle_id: String) -> Node3D:
-	var path := model_path(vehicle_id, 0)
-	if path.is_empty():
-		return null
+## Every LOD the vehicle ships, ascending. Empty when the manifest is missing.
+static func available_lods(vehicle_id: String) -> Array[int]:
+	var lods: Array[int] = []
+	for item: Variant in entry(vehicle_id).get("models", []):
+		var model: Dictionary = item
+		lods.append(int(model.get("lod", 0)))
+	lods.sort()
+	return lods
+
+
+static func cached_scene(path: String) -> PackedScene:
+	if _packed_cache.has(path):
+		return _packed_cache[path]
 	if not ResourceLoader.exists(path):
 		push_warning("Vehicle art %s is referenced but not imported." % path)
 		return null
 	var packed := load(path) as PackedScene
 	if packed == null:
 		push_warning("Vehicle art %s failed to load." % path)
+		return null
+	scene_load_count += 1
+	_packed_cache[path] = packed
+	return packed
+
+
+## Instantiates a specific LOD (default 0) for a vehicle. Returns null when the
+## asset is absent or unreadable, which every caller treats as "use the fallback".
+static func instantiate(vehicle_id: String, lod: int = 0) -> Node3D:
+	var path := model_path(vehicle_id, lod)
+	if path.is_empty():
+		return null
+	var packed := cached_scene(path)
+	if packed == null:
 		return null
 	var scene: Node = packed.instantiate()
 	var root := scene as Node3D

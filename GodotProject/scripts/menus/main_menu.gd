@@ -51,7 +51,7 @@ func _ready() -> void:
 		%BestLapLabel.text = "Best lap  %s" % _format_time(float(best_lap.get("lap_time", 0.0)))
 	_show_hero_car()
 	race_button.grab_focus()
-	AudioManager.start_music("res://assets/audio/music/menu_bed.ogg", -18.0)
+	AudioManager.play_menu_music(-18.0)
 
 
 func _show_hero_car() -> void:
@@ -63,7 +63,7 @@ func _show_hero_car() -> void:
 		return
 	var paint := VehicleArt.paint_color(str(config.id), SettingsManager.paint_index(str(config.id)))
 	stage.show_vehicle(config, paint)
-	stage.set_camera_preset("hero")
+	stage.set_camera_preset("menu")
 	selected_car_label.text = "Garage selection: %s" % config.display_name
 
 

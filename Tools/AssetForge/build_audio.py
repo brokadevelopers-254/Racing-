@@ -39,7 +39,7 @@ import struct
 import numpy as np
 import soundfile as sf
 
-SR = 22050  # Mobile-friendly mono rate; ambience beds run at 22050 too.
+SR = 44100  # 44.1 kHz source; OGG Vorbis keeps the shipped files small.
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "GodotProject", "assets", "audio")
 MANIFEST = os.path.join(ROOT, "GodotProject", "data", "audio_manifest.json")
@@ -322,6 +322,59 @@ def menu_bed() -> np.ndarray:
     return seamless((out * swell + shimmer), 1.2)
 
 
+def gear_change() -> np.ndarray:
+    """Short mechanical shift: synchro clack plus a torque dip, not a tone."""
+    seconds = 0.28
+    t = _t(seconds)
+    clack = bandpass(noise(seconds, 131), 1500.0, 0.8) * np.exp(-38.0 * t)
+    body = np.sin(2.0 * math.pi * 92.0 * t) * np.exp(-16.0 * t) * 0.5
+    return normalise(clack * 0.7 + body, 0.7)
+
+
+def race_bed() -> np.ndarray:
+    """Original eight bar race loop: sub pulse, shuffle hats and a two note hook.
+
+    Deliberately synthesised: no sampled material and no third party music, so it
+    can ship with the game while the recorded audio set is still pending.
+    """
+    seconds = 16.0
+    t = _t(seconds)
+    out = np.zeros(t.size)
+    beat = 0.5                                   # 120 BPM in seconds
+    # Sub bass on every beat, alternating root and fifth.
+    for index in range(int(seconds / beat)):
+        start = int(index * beat * SR)
+        length = int(0.42 * SR)
+        local = np.arange(length) / SR
+        root = 55.0 if index % 4 < 2 else 73.4
+        note = np.sin(2.0 * math.pi * root * local) * np.exp(-5.0 * local)
+        note += 0.35 * np.sin(2.0 * math.pi * root * 2.0 * local) * np.exp(-8.0 * local)
+        end = min(start + length, out.size)
+        out[start:end] += note[: end - start] * 0.5
+    # Off-beat shaker.
+    for index in range(int(seconds / (beat * 0.5))):
+        if index % 2 == 0:
+            continue
+        start = int(index * beat * 0.5 * SR)
+        length = int(0.06 * SR)
+        local = np.arange(length) / SR
+        hit = bandpass(noise(0.06, 137 + index), 5200.0, 1.4) * np.exp(-55.0 * local)
+        end = min(start + length, out.size)
+        out[start:end] += hit[: end - start] * 0.22
+    # Two note hook, one bar apart.
+    for bar, freq in ((1, 220.0), (3, 261.6), (5, 196.0), (7, 246.9)):
+        start = int(bar * 4 * beat * SR)
+        length = int(1.6 * SR)
+        local = np.arange(length) / SR
+        swell = np.minimum(1.0, local / 0.08) * np.exp(-1.4 * local)
+        voice = (np.sin(2.0 * math.pi * freq * local)
+                 + 0.32 * np.sin(2.0 * math.pi * freq * 2.0 * local)
+                 + 0.16 * np.sin(2.0 * math.pi * freq * 3.0 * local))
+        end = min(start + length, out.size)
+        out[start:end] += voice[: end - start] * swell * 0.16
+    return seamless(out, 0.6)
+
+
 # --- main --------------------------------------------------------------------
 
 def main() -> None:
@@ -345,6 +398,8 @@ def main() -> None:
           description="Nitro activation whoosh")
     write("sfx/collision.ogg", collision(), loop=False, category="vehicle_impact",
           description="Collision impact thud and metal clatter")
+    write("sfx/gear_change.ogg", gear_change(), loop=False, category="vehicle_drivetrain",
+          description="Gear shift synchro clack, played on discrete ratio steps")
     write("sfx/kerb.ogg", kerb(), loop=False, category="vehicle_surface",
           description="Kerb strike scrape")
 
@@ -369,6 +424,9 @@ def main() -> None:
     write("music/menu_bed.ogg", menu_bed(), loop=True, category="music",
           description="Original ambient menu pad (no melody, no sampled material)",
           channels=2, peak=0.55)
+    write("music/race_bed.ogg", race_bed(), loop=True, category="music",
+          description="Original 120 BPM race loop (sub pulse, shaker, two note hook)",
+          channels=2, peak=0.6)
 
     total = sum(entry["bytes"] for entry in MANIFEST_ENTRIES)
     manifest = {
