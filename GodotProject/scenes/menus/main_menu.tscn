@@ -156,7 +156,7 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_override_colors/font_color = Color(0.5, 0.55, 0.62, 1)
 theme_override_font_sizes/font_size = 14
-text = "NAIROBI RACING  ·  Gate 2.6.1  ·  Godot 4.7.2 Mobile"
+text = "NAIROBI RACING  ·  Gate 3 Nairobi UI  ·  Godot 4.7.2 Mobile"
 horizontal_alignment = 1
 
 [node name="OptionsPanel" type="PanelContainer" parent="."]

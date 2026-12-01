@@ -60,6 +60,7 @@ func _ready() -> void:
 	_index = _index_of(SettingsManager.selected_vehicle())
 	_paint_index = SettingsManager.paint_index(str(_loader.vehicles[_index].id))
 	_refresh()
+	_build_camera_pills()
 	AudioManager.play_menu_music(-20.0)
 
 
@@ -67,11 +68,12 @@ func _ready() -> void:
 ## clear primary action. The 3D stage and its lighting are untouched.
 func _style_showroom() -> void:
 	var panel := $Panel as PanelContainer
-	panel.add_theme_stylebox_override("panel", UiTheme.panel_style(0.84, 0.32, 20, UiTheme.CYAN, 4))
+	panel.add_theme_stylebox_override("panel", UiTheme.panel_style(0.84, 0.32, 20, UiTheme.EXPRESSWAY_MINT, 4))
 	$LeftShade.color = Color(0.015, 0.03, 0.05, 0.66)
 	%Kicker.add_theme_font_override("font", UiTheme.FONT_TEXT_SEMI)
 	%Kicker.add_theme_font_size_override("font_size", 14)
-	%Kicker.add_theme_color_override("font_color", UiTheme.CYAN)
+	%Kicker.text = "NAIROBI SHOWROOM"
+	%Kicker.add_theme_color_override("font_color", UiTheme.EXPRESSWAY_MINT)
 	name_label.add_theme_font_override("font", UiTheme.FONT_DISPLAY)
 	name_label.add_theme_font_size_override("font_size", 42)
 	for path: String in ["Panel/Column/StatsCaption", "Panel/Column/PaintCaption"]:
@@ -122,7 +124,16 @@ func _refresh() -> void:
 	var art := VehicleArt.entry(str(config.id))
 	var class_label := str(art.get("class_label", STAGE_FALLBACKS.get(str(config.id), ["STREET", ""])[0]))
 	name_label.text = config.display_name
-	meta_label.text = "%s   ·   %s" % [class_label, config.plate]
+	meta_label.text = class_label
+	var column := $Panel/Column
+	var old_plate := column.get_node_or_null("PlateRow")
+	if old_plate != null:
+		old_plate.queue_free()
+	var plate_row := HBoxContainer.new()
+	plate_row.name = "PlateRow"
+	plate_row.add_child(UiTheme.make_plate_badge(config.plate))
+	column.add_child(plate_row)
+	column.move_child(plate_row, meta_label.get_index() + 1)
 	description_label.text = str(art.get("description", config.subtitle))
 	stage.show_vehicle(config, VehicleArt.paint_color(str(config.id), _paint_index))
 	_rebuild_stats(config)
@@ -218,3 +229,31 @@ func selection() -> Dictionary:
 		"stat_rows": stats_box.get_child_count(),
 		"paint_swatches": paint_box.get_child_count(),
 	}
+
+
+func _build_camera_pills() -> void:
+	var row := HBoxContainer.new()
+	row.name = "CameraPills"
+	row.add_theme_constant_override("separation", 8)
+	row.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	row.offset_left = -360.0
+	row.offset_top = -132.0
+	row.offset_right = -36.0
+	row.offset_bottom = -92.0
+	row.alignment = BoxContainer.ALIGNMENT_END
+	var presets := [
+		["3/4 HERO", -0.5, 2.35],
+		["SIDE", -1.57, 1.55],
+		["REAR", 3.14, 1.85],
+	]
+	for item: Array in presets:
+		var btn := Button.new()
+		btn.text = str(item[0])
+		btn.custom_minimum_size = Vector2(96, 40)
+		btn.add_theme_font_size_override("font_size", 14)
+		btn.pressed.connect(func() -> void:
+			AudioManager.play_ui("click")
+			stage.set_orbit_angle(float(item[1]), float(item[2]))
+		)
+		row.add_child(btn)
+	add_child(row)

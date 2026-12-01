@@ -240,11 +240,20 @@ func _process(delta: float) -> void:
 
 ## Per-action identity colour: amber throttle, red brake, cyan nitro, lime drift.
 const ACTION_COLORS := {
-	"accelerate": Color(1.0, 0.52, 0.14),
-	"brake": Color(1.0, 0.34, 0.3),
-	"nitro": Color(0.14, 0.83, 1.0),
-	"handbrake": Color(0.49, 1.0, 0.69),
+	"accelerate": Color(1.0, 0.54, 0.12),
+	"brake": Color(1.0, 0.31, 0.28),
+	"nitro": Color(0.36, 0.90, 0.63),
+	"handbrake": Color(0.70, 0.53, 1.0),
 }
+
+var _nitro_charge: float = 1.0
+
+
+func set_nitro_charge(charge: float) -> void:
+	var clamped := clampf(charge, 0.0, 1.0)
+	if not is_equal_approx(_nitro_charge, clamped):
+		_nitro_charge = clamped
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -257,8 +266,8 @@ func _draw() -> void:
 	for action: String in _rects.keys():
 		var rect: Rect2 = _rects[action]
 		var centre := rect.get_center()
-		var radius := rect.size.x * 0.5
 		var pressed := bool(_pressed_visual.get(action, false))
+		var radius := rect.size.x * 0.5 * (0.93 if pressed else 1.0)
 		var tint: Color = ACTION_COLORS.get(action, Color(1, 0.55, 0.12))
 		# Dark glass disc with a bright outer ring: it has to stay visible over
 		# both pale pavement and near-black tarmac.
@@ -269,7 +278,11 @@ func _draw() -> void:
 		if pressed:
 			draw_circle(centre, radius, Color(tint.r, tint.g, tint.b, 0.4 * opacity))
 			draw_arc(centre, radius + 3.0, 0.0, TAU, 48, Color(tint.r, tint.g, tint.b, 0.5 * opacity), 7.0, true)
-		draw_arc(centre, radius - 1.5, 0.0, TAU, 48, Color(tint.r, tint.g, tint.b, 0.95 * opacity), 2.5, true)
+		if action == "nitro":
+			draw_arc(centre, radius - 1.5, 0.0, TAU, 48, Color(tint.r, tint.g, tint.b, 0.22 * opacity), 2.5, true)
+			draw_arc(centre, radius - 1.5, -PI * 0.5, -PI * 0.5 + TAU * _nitro_charge, 48, Color(tint.r, tint.g, tint.b, 0.98 * opacity), 3.5, true)
+		else:
+			draw_arc(centre, radius - 1.5, 0.0, TAU, 48, Color(tint.r, tint.g, tint.b, 0.95 * opacity), 2.5, true)
 		_draw_action_icon(action, centre, radius, Color(1, 1, 1, 1.0 if pressed else 0.92))
 		var label: String = ACTIONS[action]
 		var font_size := int(clampf(radius * 0.3, 10.0, 16.0))

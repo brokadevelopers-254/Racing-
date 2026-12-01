@@ -11,6 +11,7 @@ extends CanvasLayer
 @onready var speed_label: Label = %SpeedLabel
 @onready var speed_unit: Label = %SpeedUnit
 @onready var gear_label: Label = %GearLabel
+@onready var position_label: Label = %PositionLabel
 @onready var lap_label: Label = %LapLabel
 @onready var time_label: Label = %TimeLabel
 @onready var nitro_bar: ProgressBar = %NitroBar
@@ -24,10 +25,16 @@ extends CanvasLayer
 @onready var results_label: Label = %ResultsLabel
 @onready var mobile_controls: MobileControls = %MobileControls
 @onready var pause_button: Button = %PauseButton
+@onready var race_again_button: Button = %RaceAgainButton
 @onready var results_button: Button = %ResultsButton
 @onready var speed_lines: SpeedLines = %SpeedLines
 @onready var performance_label: Label = %PerformanceLabel
 @onready var tach_bar: ProgressBar = %TachBar
+@onready var shift_lights: ShiftLights = %ShiftLights
+@onready var minimap_card: PanelContainer = %MinimapCard
+@onready var minimap_view: NairobiMinimap = %MinimapView
+@onready var street_toast: PanelContainer = %StreetToast
+@onready var street_label: Label = %StreetLabel
 
 var _car: ArcadeVehicleController
 var _race: RaceManager
@@ -37,6 +44,8 @@ var _popup_tween: Tween
 var _performance_visible: bool = false
 var _tach_fill: StyleBoxFlat
 var _nitro_fill: StyleBoxFlat
+var _street_tween: Tween
+var _rivals: Array = []
 
 
 func _ready() -> void:
@@ -46,8 +55,15 @@ func _ready() -> void:
 	countdown_label.text = ""
 	drift_panel.modulate.a = 0.0
 	drift_popup.modulate.a = 0.0
+	if street_toast != null:
+		street_toast.modulate.a = 0.0
+	if minimap_view != null:
+		minimap_view.street_changed.connect(_on_street_changed)
+		minimap_view.landmark_passed.connect(_on_landmark_passed)
 	mobile_controls.opacity = SettingsManager.control_opacity()
 	pause_button.pressed.connect(_on_pause_pressed)
+	if race_again_button != null:
+		race_again_button.pressed.connect(GameManager.restart_session)
 	results_button.pressed.connect(GameManager.return_to_menu)
 	speed_label.gui_input.connect(_on_speed_tapped)
 	_performance_visible = SettingsManager.show_performance_overlay()
@@ -90,7 +106,14 @@ func _skin() -> void:
 	results_label.add_theme_font_size_override("font_size", 24)
 	results_label.add_theme_color_override("font_color", UiTheme.SILVER)
 	pause_button.add_theme_font_override("font", UiTheme.FONT_DISPLAY)
-	UiTheme.apply_primary(results_button)
+	if position_label != null:
+		position_label.add_theme_font_override("font", UiTheme.FONT_DISPLAY)
+		position_label.add_theme_font_size_override("font_size", 20)
+		position_label.add_theme_color_override("font_color", UiTheme.ACCENT)
+	if race_again_button != null:
+		UiTheme.apply_primary(race_again_button)
+	else:
+		UiTheme.apply_primary(results_button)
 
 	# Tachometer rail: cool cyan through amber to red at the limiter.
 	var tach_bg := StyleBoxFlat.new()
@@ -110,15 +133,26 @@ func _skin() -> void:
 		_nitro_fill.set("corner_radius_" + corner, 7)
 	nitro_bar.add_theme_stylebox_override("fill", _nitro_fill)
 
+	if minimap_card != null:
+		minimap_card.add_theme_stylebox_override("panel", UiTheme.panel_style(0.80, 0.36, 14, UiTheme.EXPRESSWAY_MINT, 3))
+	if street_toast != null:
+		street_toast.add_theme_stylebox_override("panel", UiTheme.gantry_style(10))
+	if street_label != null:
+		street_label.add_theme_font_override("font", UiTheme.FONT_DISPLAY_SEMI)
+		street_label.add_theme_font_size_override("font_size", 17)
+	drift_combo_label.add_theme_color_override("font_color", UiTheme.JACARANDA)
 	var results_card := UiTheme.panel_style(0.94, 0.3, 20, UiTheme.ACCENT, 4)
 	results_panel.add_theme_stylebox_override("panel", results_card)
 	results_button.add_theme_font_override("font", UiTheme.FONT_DISPLAY_SEMI)
 	results_button.add_theme_font_size_override("font_size", 21)
 
 
-func bind(car: ArcadeVehicleController, race: RaceManager) -> void:
+func bind(car: ArcadeVehicleController, race: RaceManager, rivals: Array = []) -> void:
 	_car = car
 	_race = race
+	_rivals = rivals
+	if minimap_view != null and race != null:
+		minimap_view.configure(race.track)
 	car.telemetry_changed.connect(_on_telemetry)
 	car.drift_banked.connect(_on_drift_banked)
 	car.drift_cancelled.connect(_on_drift_cancelled)
@@ -148,6 +182,15 @@ func _process(delta: float) -> void:
 		# read "near the limit" without another gauge competing for attention.
 		speed_label.add_theme_color_override("font_color",
 			UiTheme.INK.lerp(UiTheme.ACCENT_SOFT, smoothstep(0.72, 1.0, ratio) * 0.85))
+		if minimap_view != null:
+			var gate_idx := _race.rules.next_gate if _race != null and _race.rules != null else 0
+			minimap_view.update_player(_car.global_position, _car.rotation.y, gate_idx, _rivals)
+		if position_label != null:
+			if _race != null and _race.session_mode != &"free_drive" and not _rivals.is_empty():
+				position_label.visible = true
+				position_label.text = "P%d / %d" % [_compute_standing(), _rivals.size() + 1]
+			else:
+				position_label.visible = false
 		if _performance_visible:
 			_update_performance()
 
@@ -184,10 +227,14 @@ func _on_telemetry(telemetry: Dictionary) -> void:
 	var rpm := float(telemetry.get("rpm", 900.0))
 	var ratio := clampf((rpm - 800.0) / 6800.0, 0.0, 1.0)
 	tach_bar.value = ratio
+	if shift_lights != null:
+		shift_lights.set_rpm_ratio(ratio, get_process_delta_time())
 	if _tach_fill != null:
 		var warm := UiTheme.CYAN.lerp(UiTheme.ACCENT, smoothstep(0.55, 0.9, ratio))
 		_tach_fill.bg_color = warm.lerp(UiTheme.RED, smoothstep(0.88, 1.0, ratio))
 	var charge := float(telemetry.get("nitro_charge", 0.0))
+	if mobile_controls != null:
+		mobile_controls.set_nitro_charge(charge)
 	nitro_bar.value = charge * 100.0
 	nitro_ready_label.visible = charge >= 0.999
 	var boosting := bool(telemetry.get("is_boosting", false))
@@ -197,7 +244,7 @@ func _on_telemetry(telemetry: Dictionary) -> void:
 		elif nitro_ready_label.visible:
 			_nitro_fill.bg_color = Color(UiTheme.LIME.r, UiTheme.LIME.g, UiTheme.LIME.b, 0.95)
 		else:
-			_nitro_fill.bg_color = Color(UiTheme.CYAN.r, UiTheme.CYAN.g, UiTheme.CYAN.b, 0.92)
+			_nitro_fill.bg_color = Color(UiTheme.EXPRESSWAY_MINT.r, UiTheme.EXPRESSWAY_MINT.g, UiTheme.EXPRESSWAY_MINT.b, 0.92)
 	nitro_bar.modulate = Color(1.35, 1.35, 1.35) if boosting else Color.WHITE
 	_last_nitro = charge
 
@@ -266,3 +313,56 @@ func _format_time(seconds: float) -> String:
 	var minutes := int(safe / 60.0)
 	var remainder := safe - float(minutes * 60)
 	return "%02d:%06.3f" % [minutes, remainder]
+
+
+func _on_street_changed(street_name: String) -> void:
+	if street_toast == null or street_label == null:
+		return
+	street_label.text = street_name.to_upper()
+	street_toast.modulate.a = 1.0
+	if _street_tween != null and _street_tween.is_valid():
+		_street_tween.kill()
+	_street_tween = create_tween()
+	_street_tween.tween_interval(2.0)
+	_street_tween.tween_property(street_toast, "modulate:a", 0.0, 0.45)
+
+
+func _on_landmark_passed(landmark_name: String) -> void:
+	if street_toast == null or street_label == null:
+		return
+	street_label.text = "LANDMARK · %s" % landmark_name.to_upper()
+	street_toast.modulate.a = 1.0
+	if _street_tween != null and _street_tween.is_valid():
+		_street_tween.kill()
+	_street_tween = create_tween()
+	_street_tween.tween_interval(2.0)
+	_street_tween.tween_property(street_toast, "modulate:a", 0.0, 0.45)
+
+
+func _compute_standing() -> int:
+	if _car == null or _race == null:
+		return 1
+	var line: Array = _race.track.get("racing_line", [])
+	if line.is_empty():
+		return 1
+	var player_idx := _nearest_line_idx(_car.global_position, line)
+	var player_score := _race.rules.laps_completed * line.size() + player_idx
+	var ahead := 0
+	for r: Variant in _rivals:
+		if r is Node3D:
+			var r_idx := _nearest_line_idx((r as Node3D).global_position, line)
+			if r_idx > player_score:
+				ahead += 1
+	return 1 + ahead
+
+
+func _nearest_line_idx(pos: Vector3, line: Array) -> int:
+	var best := 0
+	var best_d := INF
+	for i in line.size():
+		var pt: Dictionary = line[i]
+		var d := pos.distance_squared_to(Vector3(float(pt.get("x", 0.0)), pos.y, float(pt.get("z", 0.0))))
+		if d < best_d:
+			best_d = d
+			best = i
+	return best

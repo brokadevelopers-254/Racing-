@@ -65,7 +65,8 @@ func _style_menu() -> void:
 	if kicker != null:
 		kicker.add_theme_font_override("font", UiTheme.FONT_TEXT_SEMI)
 		kicker.add_theme_font_size_override("font_size", 14)
-		kicker.add_theme_color_override("font_color", UiTheme.CYAN)
+		kicker.text = "NAIROBI · A104 STREET CIRCUIT"
+		kicker.add_theme_color_override("font_color", UiTheme.EXPRESSWAY_MINT)
 	var subtitle := get_node_or_null("Column/Subtitle") as Label
 	if subtitle != null:
 		subtitle.add_theme_font_override("font", UiTheme.FONT_TEXT)
