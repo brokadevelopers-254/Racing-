@@ -44,6 +44,12 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_process_input(true)
 	resized.connect(_layout)
+	var viewport := get_viewport()
+	if viewport != null:
+		# The control can be ready before the window has its real size (the
+		# offline capture harness, or a scene loaded during a resize). Without
+		# this the rects stay empty and nothing is drawn at all.
+		viewport.size_changed.connect(_layout)
 	_layout()
 
 
@@ -96,10 +102,16 @@ func _layout() -> void:
 	var display_safe := DisplayServer.get_display_safe_area()
 	if display_safe.size.x > 0 and display_safe.size.y > 0:
 		# Convert the Android safe-area rect into this Control's coordinates.
+		# The safe area is reported in *screen* pixels, so on a windowed desktop
+		# (or the capture harness) it can be larger than the window and push the
+		# controls off-screen; it is only trusted where it is a sane subset.
 		var window_size := Vector2(DisplayServer.window_get_size())
 		if window_size.x > 0.0 and window_size.y > 0.0:
 			var ratio: Vector2 = view / window_size
-			safe = Rect2(Vector2(display_safe.position) * ratio, Vector2(display_safe.size) * ratio)
+			var scaled := Rect2(Vector2(display_safe.position) * ratio,
+				Vector2(display_safe.size) * ratio).intersection(Rect2(Vector2.ZERO, view))
+			if scaled.size.x > view.x * 0.5 and scaled.size.y > view.y * 0.5:
+				safe = scaled
 
 	var narrow := view.x / maxf(view.y, 1.0) < 1.7
 	var layout := compute_layout(view, safe, narrow)
@@ -226,48 +238,88 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
+## Per-action identity colour: amber throttle, red brake, cyan nitro, lime drift.
+const ACTION_COLORS := {
+	"accelerate": Color(1.0, 0.52, 0.14),
+	"brake": Color(1.0, 0.34, 0.3),
+	"nitro": Color(0.14, 0.83, 1.0),
+	"handbrake": Color(0.49, 1.0, 0.69),
+}
+
+
 func _draw() -> void:
 	if _rects.is_empty():
+		_layout()
+	if _rects.is_empty():
 		return
-	var font := ThemeDB.fallback_font
+	var font := UiTheme.FONT_DISPLAY_SEMI
 	_draw_steer_pad(font)
 	for action: String in _rects.keys():
 		var rect: Rect2 = _rects[action]
-		var pressed: bool = bool(_pressed_visual.get(action, false))
-		var fill := Color(1.0, 0.55, 0.12, (0.42 if pressed else 0.2) * opacity)
-		var border := Color(1.0, 1.0, 1.0, (0.95 if pressed else 0.55) * opacity)
-		draw_circle(rect.get_center(), rect.size.x * 0.5, fill)
-		draw_arc(rect.get_center(), rect.size.x * 0.5 - 1.0, 0.0, TAU, 40, border, 2.0, true)
-		if action == "accelerate":
-			draw_circle(rect.get_center(), rect.size.x * 0.5 - 6.0, Color(1.0, 1.0, 1.0, 0.05 * opacity))
+		var centre := rect.get_center()
+		var radius := rect.size.x * 0.5
+		var pressed := bool(_pressed_visual.get(action, false))
+		var tint: Color = ACTION_COLORS.get(action, Color(1, 0.55, 0.12))
+		# Dark glass disc with a bright outer ring: it has to stay visible over
+		# both pale pavement and near-black tarmac.
+		draw_circle(centre, radius, Color(0.04, 0.07, 0.11, (0.72 if pressed else 0.55) * opacity))
+		# A light rim carries the plate on dark tarmac, where a dark disc alone
+		# disappears; the coloured ring inside it carries the action colour.
+		draw_arc(centre, radius, 0.0, TAU, 48, Color(1, 1, 1, 0.42 * opacity), 2.0, true)
+		if pressed:
+			draw_circle(centre, radius, Color(tint.r, tint.g, tint.b, 0.4 * opacity))
+			draw_arc(centre, radius + 3.0, 0.0, TAU, 48, Color(tint.r, tint.g, tint.b, 0.5 * opacity), 7.0, true)
+		draw_arc(centre, radius - 1.5, 0.0, TAU, 48, Color(tint.r, tint.g, tint.b, 0.95 * opacity), 2.5, true)
+		_draw_action_icon(action, centre, radius, Color(1, 1, 1, 1.0 if pressed else 0.92))
 		var label: String = ACTIONS[action]
-		var font_size := int(clampf(rect.size.y * 0.2, 12.0, 24.0))
+		var font_size := int(clampf(radius * 0.3, 10.0, 16.0))
 		draw_string(
 			font,
-			rect.position + Vector2(0.0, rect.size.y * 0.56),
+			Vector2(rect.position.x, centre.y + radius * 0.72),
 			label,
 			HORIZONTAL_ALIGNMENT_CENTER,
 			rect.size.x,
 			font_size,
-			Color(1, 1, 1, 0.95),
+			Color(tint.r, tint.g, tint.b, 0.95 * opacity),
 		)
+
+
+## Simple vector glyphs so the controls do not depend on a font icon set.
+func _draw_action_icon(action: String, centre: Vector2, radius: float, tint: Color) -> void:
+	var s := radius * 0.34
+	match action:
+		"accelerate":
+			draw_colored_polygon(PackedVector2Array([
+				centre + Vector2(0.0, -s), centre + Vector2(s * 0.82, s * 0.5),
+				centre + Vector2(0.0, s * 0.24), centre + Vector2(-s * 0.82, s * 0.5),
+			]), tint)
+		"brake":
+			for index in 3:
+				var x := centre.x - s * 0.62 + float(index) * s * 0.62
+				draw_line(Vector2(x, centre.y - s * 0.55), Vector2(x, centre.y + s * 0.55), tint, 3.0, true)
+		"nitro":
+			for index in 2:
+				var x := centre.x - s * 0.2 + float(index) * s * 0.62
+				draw_polyline(PackedVector2Array([
+					Vector2(x - s * 0.3, centre.y - s * 0.5), Vector2(x + s * 0.25, centre.y),
+					Vector2(x - s * 0.3, centre.y + s * 0.5),
+				]), tint, 3.0, true)
+		"handbrake":
+			draw_arc(centre + Vector2(0.0, s * 0.5), s * 0.85, PI + 0.5, TAU - 0.5, 20, tint, 3.0, true)
+			draw_circle(centre + Vector2(s * 0.7, s * 0.75), 3.0, tint)
 
 
 func _draw_steer_pad(font: Font) -> void:
-	var alpha := (0.35 + _steer_fade * 0.35) * opacity
-	draw_circle(_steer_center, _steer_radius, Color(1.0, 1.0, 1.0, 0.05 * alpha))
-	draw_arc(_steer_center, _steer_radius, 0.0, TAU, 56, Color(1.0, 1.0, 1.0, 0.35 * alpha), 2.0, true)
-	draw_arc(_steer_center, _steer_radius * 0.58, 0.0, TAU, 40, Color(1.0, 0.55, 0.12, 0.4 * alpha), 2.0, true)
+	var alpha := (0.45 + _steer_fade * 0.35) * opacity
+	draw_circle(_steer_center, _steer_radius, Color(0.04, 0.07, 0.11, 0.5 * alpha))
+	draw_arc(_steer_center, _steer_radius, 0.0, TAU, 64, Color(1, 1, 1, 0.62 * alpha), 2.5, true)
+	draw_arc(_steer_center, _steer_radius * 0.58, 0.0, TAU, 40, Color(0.14, 0.83, 1.0, 0.7 * alpha), 2.0, true)
 	for side: float in [-1.0, 1.0]:
-		draw_string(
-			font,
-			_steer_center + Vector2(side * _steer_radius * 0.92 - 12.0, 7.0),
-			"<" if side < 0.0 else ">",
-			HORIZONTAL_ALIGNMENT_LEFT,
-			-1,
-			22,
-			Color(1, 1, 1, 0.6 * alpha),
-		)
+		var tip := _steer_center + Vector2(side * _steer_radius * 0.9, 0.0)
+		draw_polyline(PackedVector2Array([
+			tip + Vector2(-side * 7.0, -8.0), tip, tip + Vector2(-side * 7.0, 8.0),
+		]), Color(1, 1, 1, 0.66 * alpha), 2.5, true)
 	var knob := _steer_center + Vector2(_steer_value * _steer_radius * 0.62, 0.0)
-	draw_circle(knob, _steer_radius * 0.24, Color(1.0, 0.55, 0.12, 0.72 * opacity))
-	draw_arc(knob, _steer_radius * 0.24, 0.0, TAU, 28, Color(1, 1, 1, 0.8 * opacity), 2.0, true)
+	draw_circle(knob, _steer_radius * 0.28, Color(0.14, 0.83, 1.0, 0.16 * opacity))
+	draw_circle(knob, _steer_radius * 0.2, Color(0.14, 0.83, 1.0, 0.82 * opacity))
+	draw_arc(knob, _steer_radius * 0.2, 0.0, TAU, 28, Color(1, 1, 1, 0.9 * opacity), 2.0, true)

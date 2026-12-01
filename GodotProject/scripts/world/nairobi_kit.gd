@@ -122,6 +122,14 @@ func material(key: String) -> StandardMaterial3D:
 			material.albedo_color = Color(0.22, 0.28, 0.32)
 			material.metallic = 0.0
 			material.roughness = 0.2
+		"glass_barrier":
+			# Expressway noise barrier: a light, cool translucent panel. The old
+			# dark curtain glass turned the viaduct into a heavy black band.
+			material.albedo_color = Color(0.46, 0.55, 0.62, 0.72)
+			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			material.metallic = 0.0
+			material.roughness = 0.35
+			material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		"trim_stone":
 			material.albedo_color = Color(0.79, 0.76, 0.69)
 			material.roughness = 0.82
@@ -347,17 +355,22 @@ func add_window_wall(wall_key: String, glass_key: String, trim_key: String,
 ## Public wrapper: detailed window walls on all four faces of a footprint.
 func add_facades(center: Vector3, half_w: float, half_d: float, height: float,
 		wall_key: String, glass_key: String, trim_key: String, base_y: float = 0.0,
-		sills: bool = true) -> void:
-	_facade_faces(center, half_w, half_d, height, wall_key, glass_key, trim_key, base_y, sills)
+		sills: bool = true, floor_height: float = FLOOR_HEIGHT,
+		bay_width: float = BAY_WIDTH) -> void:
+	_facade_faces(center, half_w, half_d, height, wall_key, glass_key, trim_key, base_y,
+		sills, floor_height, bay_width)
 
 
+## `floor_height` and `bay_width` let each building family pick its own window
+## rhythm, so neighbouring blocks do not share one repeated storey grid.
 func _facade_faces(center: Vector3, half_w: float, half_d: float, height: float,
 		wall_key: String, glass_key: String, trim_key: String, base_y: float = 0.0,
-		sills: bool = true) -> void:
+		sills: bool = true, floor_height: float = FLOOR_HEIGHT,
+		bay_width: float = BAY_WIDTH) -> void:
 	var wall_height := height - base_y
 	if wall_height < 1.0:
 		return
-	var floors := maxi(1, int(round(wall_height / FLOOR_HEIGHT)))
+	var floors := maxi(1, int(round(wall_height / maxf(floor_height, 2.4))))
 	var faces := [
 		[Vector3(center.x, base_y, center.z + half_d), Vector3.BACK, half_w * 2.0],
 		[Vector3(center.x, base_y, center.z - half_d), Vector3.FORWARD, half_w * 2.0],
@@ -366,7 +379,7 @@ func _facade_faces(center: Vector3, half_w: float, half_d: float, height: float,
 	]
 	for face: Array in faces:
 		var width: float = face[2]
-		var bays := maxi(1, int(round(width / BAY_WIDTH)))
+		var bays := maxi(1, int(round(width / maxf(bay_width, 1.8))))
 		add_window_wall(wall_key, glass_key, trim_key, face[0], face[1],
 			width, wall_height, floors, bays, sills)
 
@@ -554,22 +567,50 @@ func style_for(label: String, height: float) -> String:
 	return "retail" if roll < 55 else "colonial"
 
 
+func _seed_for(x: float, z: float) -> int:
+	return absi(hash("%.2f|%.2f" % [x, z]))
+
+
 func _add_commercial(x: float, z: float, half_w: float, half_d: float, height: float,
 		facing: Vector3, detail: bool, awning_style: int) -> void:
-	var tone := absi(hash(str(x) + str(z))) % 3
+	var seed := _seed_for(x, z)
+	var tone := seed % 3
 	var wall_key: String = ["wall_sandstone", "wall_cream", "wall_bluegrey"][tone]
 	var center := Vector3(x, 0.0, z)
 	var body_base := 4.2
+	# Storeys and window bays vary per building so a street never repeats one
+	# identical facade grid: 3.2-3.8 m floors, 2.45-3.3 m bays.
+	var floor_h := 3.2 + float(seed % 5) * 0.15
+	var bay_w := 2.45 + float((seed / 5) % 4) * 0.28
 	# Solid base behind the shopfront, then glazed floors above.
 	add_box(wall_key, Transform3D(Basis(), center + Vector3(0, body_base * 0.5, 0)),
 		Vector3((half_w - 0.4) * 2.0, body_base, (half_d - 0.4) * 2.0), TILE_WALL)
-	_facade_faces(center, half_w, half_d, height, wall_key, "glass_window", "trim_stone", body_base)
+	_facade_faces(center, half_w, half_d, height, wall_key, "glass_window", "trim_stone",
+		body_base, true, floor_h, bay_w)
 	_builder("trim_stone").add_box(Transform3D(Basis(), center + Vector3(0, body_base + 0.18, 0)),
 		Vector3(half_w * 2.0 + 0.4, 0.36, half_d * 2.0 + 0.4), TILE_TRIM)
 	add_storefront(center, half_w, half_d, facing, body_base, awning_style)
+	# A fascia sign over the shopfront gives the block a tenant identity.
+	var normal := Vector3(facing.x, 0.0, facing.z).normalized()
+	var tangent := Vector3(normal.z, 0.0, -normal.x)
+	var sign_basis := Basis(tangent, Vector3.UP, normal)
+	var sign_x := half_w if absf(normal.z) > 0.5 else half_d
+	var sign_centre := center + normal * (sign_x + 0.2) + Vector3.UP * (body_base + 0.55)
+	_builder("sign_dark").add_box(Transform3D(sign_basis, sign_centre), Vector3(3.0, 0.9, 0.12))
+	if seed % 3 != 0:
+		_builder("sign_amber").add_box(Transform3D(sign_basis, sign_centre + Vector3.UP * 0.22
+			+ normal * 0.08), Vector3(2.4, 0.22, 0.05))
 	# Heavy cornice and a low parapet.
 	_builder("trim_stone").add_box(Transform3D(Basis(), center + Vector3(0, height + 0.45, 0)),
 		Vector3(half_w * 2.3, 0.9, half_d * 2.3), TILE_TRIM)
+	# Some blocks keep the older stone corner pilasters instead of a clean edge.
+	if seed % 4 == 0:
+		var stone := _builder("trim_stone")
+		for sx: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				stone.add_box(Transform3D(Basis(),
+					center + Vector3(sx * half_w, height * 0.5, sz * half_d)),
+					Vector3(0.7, height, 0.7), TILE_TRIM)
 	add_roofscape(center, half_w, half_d, height + 0.9, 2 if detail else 1, detail)
 
 
@@ -588,16 +629,23 @@ func _add_tower(x: float, z: float, half_w: float, half_d: float, height: float,
 	_builder("trim_stone").add_box(Transform3D(Basis(), center + Vector3(0, podium_h + 0.3, 0)),
 		Vector3(podium_w * 2.3, 0.6, podium_d * 2.3), TILE_TRIM)
 	# Two stepped shaft tiers: tall CBD towers are never one extruded box.
+	var seed := _seed_for(x, z)
 	var lower_h := (height - podium_h) * 0.62
 	var upper_h := (height - podium_h) - lower_h
+	var floor_h := 3.4 + float(seed % 4) * 0.2
 	_facade_faces(center, half_w, half_d, podium_h + lower_h,
-		wall_key, "glass_curtain", "trim_stone", podium_h, false)
+		wall_key, "glass_curtain", "trim_stone", podium_h, false, floor_h, 3.1)
 	_builder("trim_stone").add_box(Transform3D(Basis(), center + Vector3(0, podium_h + lower_h, 0)),
 		Vector3(half_w * 2.2, 0.55, half_d * 2.2), TILE_TRIM)
 	var upper_w := half_w * 0.74
 	var upper_d := half_d * 0.74
 	_facade_faces(center, upper_w, upper_d, height,
-		wall_key, "glass_curtain", "trim_stone", podium_h + lower_h, false)
+		wall_key, "glass_curtain", "trim_stone", podium_h + lower_h, false, floor_h, 2.6)
+	# Alternating crown treatment: a lit band versus the plain roof plant.
+	if seed % 2 == 0:
+		_builder("sign_amber").add_box(Transform3D(Basis(),
+			center + Vector3(0, height - 1.1, 0)),
+			Vector3(upper_w * 2.15, 0.42, upper_d * 2.15))
 	add_corner_fins(center, half_w, half_d, height, podium_h, "trim_stone")
 	add_roofscape(center + Vector3(0, podium_h + lower_h, 0), upper_w, upper_d, upper_h,
 		1 if detail else 0, detail)
@@ -613,7 +661,9 @@ func _add_glass_office(x: float, z: float, half_w: float, half_d: float, height:
 		Vector3((half_w - 0.4) * 2.0, base_h, (half_d - 0.4) * 2.0), TILE_WALL)
 	add_storefront(center, half_w, half_d, facing, base_h, 0)
 	# Curtain wall: fine mullions and a slab edge per floor.
-	_facade_faces(center, half_w, half_d, height, "wall_bluegrey", "glass_curtain", "trim_dark", base_h, false)
+	var seed := _seed_for(x, z)
+	_facade_faces(center, half_w, half_d, height, "wall_bluegrey", "glass_curtain", "trim_dark",
+		base_h, false, 3.9 + float(seed % 3) * 0.2, 1.5 + float((seed / 3) % 3) * 0.25)
 	var trim := _builder("trim_dark")
 	var floors := maxi(4, int((height - base_h) / FLOOR_HEIGHT))
 	for floor in floors + 1:
@@ -672,11 +722,13 @@ func _add_colonial(x: float, z: float, half_w: float, half_d: float, height: flo
 func _add_retail(x: float, z: float, half_w: float, half_d: float, height: float,
 		facing: Vector3, detail: bool, awning_style: int) -> void:
 	var center := Vector3(x, 0.0, z)
-	var wall_key: String = ["wall_terracotta", "wall_sandstone_warm", "wall_white"][absi(hash(str(x) + str(z))) % 3]
+	var seed := _seed_for(x, z)
+	var wall_key: String = ["wall_terracotta", "wall_sandstone_warm", "wall_white"][seed % 3]
 	var shop_h := minf(4.0, height * 0.5)
 	add_box(wall_key, Transform3D(Basis(), center + Vector3(0, height * 0.5, 0)),
 		Vector3((half_w - 0.4) * 2.0, height, (half_d - 0.4) * 2.0), TILE_WALL)
-	_facade_faces(center, half_w, half_d, height, wall_key, "glass_window", "trim_stone", shop_h)
+	_facade_faces(center, half_w, half_d, height, wall_key, "glass_window", "trim_stone",
+		shop_h, true, 3.0 + float(seed % 3) * 0.2, 3.4)
 	add_storefront(center, half_w, half_d, facing, shop_h, awning_style)
 	_builder("trim_stone").add_box(Transform3D(Basis(), center + Vector3(0, height + 0.35, 0)),
 		Vector3(half_w * 2.2, 0.7, half_d * 2.2), TILE_TRIM)
@@ -695,12 +747,16 @@ func _add_retail(x: float, z: float, half_w: float, half_d: float, height: float
 func _add_residential(x: float, z: float, half_w: float, half_d: float, height: float,
 		facing: Vector3, detail: bool) -> void:
 	var center := Vector3(x, 0.0, z)
-	var wall_key: String = "wall_cream" if absi(hash(str(x))) % 2 == 0 else "wall_sandstone"
+	var seed := _seed_for(x, z)
+	var wall_key: String = "wall_cream" if seed % 2 == 0 else "wall_sandstone"
 	add_box(wall_key, Transform3D(Basis(), center + Vector3(0, height * 0.5, 0)),
 		Vector3((half_w - 0.4) * 2.0, height, (half_d - 0.4) * 2.0), TILE_WALL)
-	_facade_faces(center, half_w, half_d, height, wall_key, "glass_window", "trim_stone", 3.6)
+	_facade_faces(center, half_w, half_d, height, wall_key, "glass_window", "trim_stone",
+		3.6, true, 3.1 + float(seed % 3) * 0.25, 2.7)
 	add_storefront(center, half_w, half_d, facing, 3.6, 2)
-	if detail:
+	# Only part of the street gets balconies (and some get a deep veranda), so
+	# the residential row does not read as one copied module.
+	if detail and seed % 3 != 0:
 		add_balconies(center, half_w, half_d, height, facing)
 	_builder("trim_stone").add_box(Transform3D(Basis(), center + Vector3(0, height + 0.35, 0)),
 		Vector3(half_w * 2.2, 0.7, half_d * 2.2), TILE_TRIM)

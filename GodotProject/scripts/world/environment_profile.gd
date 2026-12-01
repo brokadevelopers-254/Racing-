@@ -15,7 +15,7 @@ const PRESETS := {
 	"golden_hour": {
 		"sun_rotation": Vector3(-0.66, -1.02, 0.0),
 		"sun_color": Color(1.0, 0.83, 0.64),
-		"sun_energy": 1.85,
+		"sun_energy": 1.75,
 		"sky_top": Color(0.18, 0.37, 0.66),
 		"sky_horizon": Color(0.96, 0.78, 0.58),
 		"sky_sun_angle": 9.0,
@@ -23,7 +23,7 @@ const PRESETS := {
 		"ground_horizon": Color(0.62, 0.55, 0.45),
 		"ground_bottom": Color(0.26, 0.26, 0.24),
 		"ambient_color": Color(0.64, 0.7, 0.84),
-		"ambient_energy": 0.72,
+		"ambient_energy": 0.88,
 		"exposure": 1.0,
 		"glow_intensity": 0.26,
 		"glow_bloom": 0.04,
@@ -32,6 +32,7 @@ const PRESETS := {
 		"fog_sun_scatter": 0.32,
 		"fog_aerial": 0.3,
 		"shadow_distance": 170.0,
+		"shadow_softness": 1.35,
 	},
 	"bright_day": {
 		"sun_rotation": Vector3(-0.95, -0.7, 0.0),
@@ -53,6 +54,7 @@ const PRESETS := {
 		"fog_sun_scatter": 0.2,
 		"fog_aerial": 0.25,
 		"shadow_distance": 200.0,
+		"shadow_softness": 1.1,
 	},
 	"sunset": {
 		"sun_rotation": Vector3(-0.28, -1.35, 0.0),
@@ -74,6 +76,7 @@ const PRESETS := {
 		"fog_sun_scatter": 0.45,
 		"fog_aerial": 0.35,
 		"shadow_distance": 150.0,
+		"shadow_softness": 1.0,
 	},
 	"night": {
 		"sun_rotation": Vector3(-0.9, 1.2, 0.0),
@@ -95,6 +98,7 @@ const PRESETS := {
 		"fog_sun_scatter": 0.1,
 		"fog_aerial": 0.2,
 		"shadow_distance": 120.0,
+		"shadow_softness": 0.9,
 	},
 }
 
@@ -140,7 +144,7 @@ static func apply(environment: Environment, sun: DirectionalLight3D,
 		sun.rotation = values["sun_rotation"]
 		sun.light_color = values["sun_color"]
 		sun.light_energy = float(values["sun_energy"])
-		sun.light_angular_distance = 0.7
+		sun.light_angular_distance = float(values.get("shadow_softness", 0.9))
 		sun.shadow_enabled = true
 		sun.shadow_bias = 0.05
 		sun.shadow_normal_bias = 1.8

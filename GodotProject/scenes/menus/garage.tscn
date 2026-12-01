@@ -96,7 +96,7 @@ color = Color(1, 1, 1, 0.12)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.62, 0.67, 0.74, 1)
 theme_override_font_sizes/font_size = 13
-text = "PERFORMANCE  ·  from vehicle_configs.json"
+text = "PERFORMANCE"
 
 [node name="StatsBox" type="VBoxContainer" parent="Panel/Column"]
 unique_name_in_owner = true

@@ -99,7 +99,8 @@ func run() -> void:
 	check_equal(int(stats.get("blocks_skipped", 0)), expected_skipped,
 		"landmark-slot skipping matches the authoritative footprints")
 	var infill := int(stats.get("infill_built", 0))
-	check(infill >= 10 and infill <= 28, "street-wall infill densifies the gaps (%d)" % infill)
+	check(infill >= 40 and infill <= 80,
+		"two-row street-wall infill densifies the gaps (%d buildings)" % infill)
 	check_equal(int(stats.get("blocks_built", 0)) + int(stats.get("blocks_skipped", 0)), blocks.size(),
 		"infill never changes the authoritative block list")
 
@@ -121,7 +122,7 @@ func run() -> void:
 		"architecture merges into a handful of meshes (%d)" % shell_children)
 	check(materials.size() <= 40, "materials are reused across buildings (%d)" % materials.size())
 	var triangles := int(stats.get("building_triangles", 0))
-	check(triangles > 30000, "the CBD carries detailed geometry (%d triangles)" % triangles)
+	check(triangles > 70000, "the CBD carries detailed geometry (%d triangles)" % triangles)
 	var per_material: Dictionary = stats.get("per_material", {})
 	check(per_material.has("glass_window") and per_material.has("glass_curtain"),
 		"window glazing is a shared material family")
@@ -142,11 +143,31 @@ func run() -> void:
 	check(groups >= 16, "the furniture set covers %d prop types" % groups)
 	check(instances > 500, "repeated furniture is instanced (%d instances)" % instances)
 
+	# --- plot fabric and the horizon ----------------------------------------
+	var plots := city.get_node_or_null("PlotFill")
+	check(plots != null, "open plots receive low workshop fabric")
+	if plots != null:
+		var sheds := plots.get_node_or_null("Sheds") as MultiMeshInstance3D
+		check(sheds != null and sheds.multimesh.instance_count > 20,
+			"plot fabric is instanced (%d sheds)" % (sheds.multimesh.instance_count if sheds != null else 0))
+	var distant := city.get_node_or_null("DistantCity/DistantBlocks") as MultiMeshInstance3D
+	check(distant != null and distant.multimesh.instance_count >= 100,
+		"a distant skyline closes the horizon")
+
 	# --- expressway clearance ----------------------------------------------
 	var clearance := city.expressway_clearance()
 	check_float(clearance, 7.9, 0.001, "Expressway soffit clearance is the measured girder underside")
 	check(clearance >= 5.0, "the player vehicle passes under the Expressway")
 	check(city.get_node_or_null("Expressway/DeckGirder") != null, "the Expressway has twin girders")
+	check(per_material.has("glass_barrier"),
+		"the Expressway noise barrier uses its own light glass material")
+	var washes := 0
+	var expressway := city.get_node_or_null("Expressway")
+	if expressway != null:
+		for child: Node in expressway.get_children():
+			if child is OmniLight3D:
+				washes += 1
+	check(washes >= 8, "warm soffit washes keep the underpass readable (%d)" % washes)
 	var piers: Array = track.get("expressway_piers", [])
 	for entry: Variant in piers:
 		var pier: Dictionary = entry

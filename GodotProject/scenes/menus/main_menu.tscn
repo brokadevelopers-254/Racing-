@@ -1,7 +1,17 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/menus/main_menu.gd" id="1_menu"]
 [ext_resource type="Script" path="res://scripts/ui/vehicle_stage.gd" id="2_stage"]
+
+[sub_resource type="Gradient" id="Gradient_shade"]
+offsets = PackedFloat32Array(0, 0.7, 1)
+colors = PackedColorArray(0.012, 0.026, 0.045, 0.95, 0.012, 0.026, 0.045, 0.78, 0.012, 0.026, 0.045, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_shade"]
+gradient = SubResource("Gradient_shade")
+width = 720
+height = 64
+fill_to = Vector2(1, 0)
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -36,14 +46,15 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(0.01, 0.012, 0.018, 0.25)
 
-[node name="LeftShade" type="ColorRect" parent="."]
+[node name="LeftShade" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 9
 anchor_bottom = 1.0
-offset_right = 620.0
+offset_right = 760.0
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.008, 0.01, 0.014, 0.72)
+texture = SubResource("GradientTexture2D_shade")
+expand_mode = 1
 
 [node name="Accent" type="ColorRect" parent="."]
 layout_mode = 1
@@ -81,7 +92,7 @@ RACING"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.82, 0.85, 0.9, 1)
 theme_override_font_sizes/font_size = 17
-text = "CBD street circuit · left-hand traffic · matatu country"
+text = "Golden-hour street racing through the Nairobi CBD."
 autowrap_mode = 2
 
 [node name="BestLapLabel" type="Label" parent="Column"]
@@ -145,7 +156,7 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_override_colors/font_color = Color(0.5, 0.55, 0.62, 1)
 theme_override_font_sizes/font_size = 14
-text = "Godot 4.7.2 · Mobile renderer · Gate 2.5 build"
+text = "NAIROBI RACING  ·  Gate 2.6.1  ·  Godot 4.7.2 Mobile"
 horizontal_alignment = 1
 
 [node name="OptionsPanel" type="PanelContainer" parent="."]

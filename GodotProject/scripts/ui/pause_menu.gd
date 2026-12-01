@@ -12,6 +12,19 @@ extends CanvasLayer
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
+	UiTheme.apply($Card)
+	var title := $Card/Column/Title as Label
+	var kicker := $Card/Column/Kicker as Label
+	var hint := $Card/Column/Hint as Label
+	if title != null:
+		title.add_theme_font_override("font", UiTheme.FONT_DISPLAY)
+		title.add_theme_font_size_override("font_size", 48)
+	if kicker != null:
+		kicker.add_theme_font_override("font", UiTheme.FONT_TEXT_SEMI)
+		kicker.add_theme_color_override("font_color", UiTheme.CYAN)
+	if hint != null:
+		hint.add_theme_font_override("font", UiTheme.FONT_TEXT)
+	UiTheme.apply_primary(resume_button)
 	GameManager.state_changed.connect(_on_state_changed)
 	resume_button.pressed.connect(GameManager.resume_game)
 	restart_button.pressed.connect(_restart)

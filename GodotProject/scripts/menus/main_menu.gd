@@ -36,6 +36,7 @@ var _loader := TrackDataLoader.new()
 
 func _ready() -> void:
 	UiTheme.apply(self)
+	_style_menu()
 	get_tree().paused = false
 	race_button.pressed.connect(_on_start_race)
 	free_drive_button.pressed.connect(GameManager.start_free_drive)
@@ -52,6 +53,32 @@ func _ready() -> void:
 	_show_hero_car()
 	race_button.grab_focus()
 	AudioManager.play_menu_music(-18.0)
+
+
+## Gate 2.6.1 menu skin: display title, cyan kicker, one amber primary action.
+func _style_menu() -> void:
+	var title := get_node_or_null("Column/Title") as Label
+	if title != null:
+		title.add_theme_font_override("font", UiTheme.FONT_DISPLAY)
+		title.add_theme_font_size_override("font_size", 76)
+	var kicker := get_node_or_null("Column/Kicker") as Label
+	if kicker != null:
+		kicker.add_theme_font_override("font", UiTheme.FONT_TEXT_SEMI)
+		kicker.add_theme_font_size_override("font_size", 14)
+		kicker.add_theme_color_override("font_color", UiTheme.CYAN)
+	var subtitle := get_node_or_null("Column/Subtitle") as Label
+	if subtitle != null:
+		subtitle.add_theme_font_override("font", UiTheme.FONT_TEXT)
+	var best := get_node_or_null("Column/BestLapLabel") as Label
+	if best != null:
+		best.add_theme_font_override("font", UiTheme.FONT_TEXT_SEMI)
+	var footer := get_node_or_null("Footer") as Label
+	if footer != null:
+		footer.add_theme_font_override("font", UiTheme.FONT_TEXT_MEDIUM)
+	UiTheme.apply_primary(race_button)
+	var shade := get_node_or_null("LeftShade") as ColorRect
+	if shade != null:
+		shade.color = Color(0.012, 0.026, 0.045, 0.62)
 
 
 func _show_hero_car() -> void:
