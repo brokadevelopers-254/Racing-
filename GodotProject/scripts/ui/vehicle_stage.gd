@@ -145,7 +145,7 @@ func _build_viewport() -> void:
 	backdrop_instance.name = "Cyclorama"
 	backdrop_instance.mesh = backdrop
 	var backdrop_material := StandardMaterial3D.new()
-	backdrop_material.albedo_color = Color(0.035, 0.04, 0.055)
+	backdrop_material.albedo_color = Color(0.055, 0.045, 0.058)
 	backdrop_material.roughness = 1.0
 	backdrop_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	backdrop_instance.material_override = backdrop_material
@@ -155,6 +155,8 @@ func _build_viewport() -> void:
 	turntable = Node3D.new()
 	turntable.name = "Turntable"
 	stage_root.add_child(turntable)
+
+	_build_nairobi_skyline()
 
 	camera = Camera3D.new()
 	camera.name = "StageCamera"
@@ -177,7 +179,7 @@ func _make_environment() -> Environment:
 	sky.sky_material = sky_material
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.028, 0.032, 0.042)
+	environment.background_color = Color(0.045, 0.038, 0.048)
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.42, 0.48, 0.58)
@@ -310,3 +312,55 @@ func stage_stats() -> Dictionary:
 		"lights": stage_root.get_child_count() if stage_root != null else 0,
 		"yaw": _yaw,
 	}
+
+
+func _build_nairobi_skyline() -> void:
+	var skyline := Node3D.new()
+	skyline.name = "NairobiSkyline"
+	stage_root.add_child(skyline)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.09, 0.075, 0.095)
+	mat.emission_enabled = true
+	mat.emission = Color(0.24, 0.14, 0.08)
+	mat.emission_energy_multiplier = 0.25
+	mat.roughness = 0.9
+	# KICC cylindrical tower + crown
+	var kicc := MeshInstance3D.new()
+	var kicc_mesh := CylinderMesh.new()
+	kicc_mesh.top_radius = 1.4
+	kicc_mesh.bottom_radius = 1.4
+	kicc_mesh.height = 11.5
+	kicc.mesh = kicc_mesh
+	kicc.material_override = mat
+	kicc.position = Vector3(-16.0, 5.2, -18.0)
+	skyline.add_child(kicc)
+	var crown := MeshInstance3D.new()
+	var crown_mesh := CylinderMesh.new()
+	crown_mesh.top_radius = 2.0
+	crown_mesh.bottom_radius = 1.2
+	crown_mesh.height = 1.2
+	crown.mesh = crown_mesh
+	crown.material_override = mat
+	crown.position = Vector3(-16.0, 11.4, -18.0)
+	skyline.add_child(crown)
+	# Times Tower & GTC towers silhouette ring
+	var towers := [
+		[Vector3(-9.0, 6.8, -22.0), Vector3(2.4, 14.0, 2.4)],
+		[Vector3(-2.5, 4.5, -24.0), Vector3(3.2, 9.2, 2.8)],
+		[Vector3(6.5, 7.6, -21.0), Vector3(2.8, 15.5, 2.8)],
+		[Vector3(12.5, 5.4, -19.0), Vector3(3.0, 11.0, 2.6)],
+		[Vector3(18.0, 4.2, -15.0), Vector3(3.4, 8.6, 3.0)],
+	]
+	for t: Array in towers:
+		var b := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = t[1]
+		b.mesh = bm
+		b.material_override = mat
+		b.position = t[0]
+		skyline.add_child(b)
+
+
+func set_orbit_angle(yaw_rad: float, lift: float = 2.0) -> void:
+	_yaw = yaw_rad
+	_lift = lift

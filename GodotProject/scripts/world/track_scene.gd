@@ -4,6 +4,7 @@ extends Node3D
 ## spawns the player, wires gates/camera/HUD/race manager. Owns no physics rules.
 
 const PLAYER_CAR_SCENE := preload("res://scenes/vehicles/player_car.tscn")
+const AI_CAR_SCENE := preload("res://scenes/vehicles/ai_car.tscn")
 const FALL_RECOVERY_Y := -25.0
 
 @onready var camera_rig: VehicleCameraRig = $CameraRig
@@ -17,6 +18,8 @@ var city := CityGenerator.new()
 var car: ArcadeVehicleController
 var _audio: VehicleAudio
 var _was_boosting: bool = false
+var _rivals: Array[RivalController] = []
+var _traffic: TrafficManager
 
 
 func _ready() -> void:
@@ -69,7 +72,8 @@ func _ready() -> void:
 	camera_rig.set_target(car)
 	race_manager.session_mode = GameManager.session_mode
 	race_manager.setup(loader.track, car, gates)
-	hud.bind(car, race_manager)
+	_spawn_competitors_and_traffic()
+	hud.bind(car, race_manager, _rivals)
 	hud.release_controls()
 
 
@@ -145,8 +149,51 @@ func _on_countdown(text: String) -> void:
 
 func _on_race_started() -> void:
 	AudioManager.play_ui("confirm")
+	for r: RivalController in _rivals:
+		r.race_started = true
 
 
 func _on_lap_completed(_lap_number: int, _lap_time: float) -> void:
 	AudioManager.play_sfx("res://assets/audio/sfx/lap_complete.ogg", "UI", -4.0)
 
+
+
+func _spawn_competitors_and_traffic() -> void:
+	var line: Array = loader.track.get("racing_line", [])
+	var spawn_pos := loader.spawn_position()
+	var spawn_yaw := loader.spawn_heading()
+	var forward := Vector3(sin(spawn_yaw), 0.0, cos(spawn_yaw)).normalized()
+	var right := Vector3(forward.z, 0.0, -forward.x).normalized()
+	if GameManager.session_mode != &"free_drive" and not line.is_empty():
+		var rival_ids := ["nganya", "safari", "rally"]
+		var offsets := [
+			Vector2(-2.6, 8.0),
+			Vector2(2.6, 15.0),
+			Vector2(-2.6, 22.0),
+		]
+		for i in rival_ids.size():
+			var r_cfg := loader.find_vehicle(rival_ids[i])
+			if r_cfg == null:
+				continue
+			var rival := AI_CAR_SCENE.instantiate() as RivalController
+			rival.name = "Rival_%s" % rival_ids[i]
+			rival.lane_bias = -0.18 if i % 2 == 0 else 0.18
+			rival.speed_scale = 0.88 + float(i) * 0.04
+			add_child(rival)
+			var grid_pos: Vector3 = spawn_pos + right * offsets[i].x + forward * offsets[i].y + Vector3.UP * 0.25
+			rival.setup(line, grid_pos, spawn_yaw, r_cfg)
+			var body := rival.get_node_or_null("Body")
+			if body != null:
+				body.visible = false
+			var visual := StylizedVehicle.new()
+			visual.build(r_cfg)
+			var rival_paint := VehicleArt.paint_color(rival_ids[i], 1)
+			if rival_paint.a > 0.01:
+				visual.set_paint_color(rival_paint)
+			rival.add_child(visual)
+			_rivals.append(rival)
+	else:
+		_traffic = TrafficManager.new()
+		_traffic.name = "TrafficManager"
+		add_child(_traffic)
+		_traffic.setup(loader.track, car)

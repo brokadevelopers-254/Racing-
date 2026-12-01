@@ -6,6 +6,7 @@ extends CanvasLayer
 @onready var resume_button: Button = %ResumeButton
 @onready var restart_button: Button = %RestartButton
 @onready var fps_button: Button = %FpsButton
+@onready var garage_button: Button = %GarageButton
 @onready var menu_button: Button = %MenuButton
 
 
@@ -29,6 +30,8 @@ func _ready() -> void:
 	resume_button.pressed.connect(GameManager.resume_game)
 	restart_button.pressed.connect(_restart)
 	fps_button.pressed.connect(_cycle_fps_target)
+	if garage_button != null:
+		garage_button.pressed.connect(GameManager.open_garage)
 	menu_button.pressed.connect(GameManager.return_to_menu)
 	_update_fps_label()
 

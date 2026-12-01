@@ -16,6 +16,7 @@ const ARRIVE_RADIUS := 8.0
 var racing_line: Array = []
 var waypoint_index: int = 0
 var speed_mps: float = 0.0
+var race_started: bool = false
 
 
 func setup(line: Array, start_position: Vector3, heading_rad: float, vehicle_config: VehicleConfig) -> void:
@@ -27,7 +28,7 @@ func setup(line: Array, start_position: Vector3, heading_rad: float, vehicle_con
 
 
 func _physics_process(delta: float) -> void:
-	if config == null or racing_line.size() < 2:
+	if not race_started or config == null or racing_line.size() < 2:
 		return
 	var dt := clampf(delta, 0.0, 0.05)
 	var target: Dictionary = racing_line[waypoint_index]
