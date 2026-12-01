@@ -62,6 +62,8 @@ func generate(track: Dictionary) -> Array:
 	_build_city_blocks(track.get("city_blocks", []), track.get("landmarks", []),
 		track.get("racing_line", []))
 	_build_infill(track)
+	_build_plot_fill(track)
+	_build_distant_city(track)
 	_build_expressway(track.get("expressway_piers", []))
 	_build_park(track.get("landmarks", []))
 	_build_street_props(track)
@@ -641,30 +643,37 @@ func _build_infill(track: Dictionary) -> void:
 		var width := float(street.get("width", 20.0))
 		var along_z := axis == "ns"
 		var step := 0
-		var cursor := start + 26.0
-		while cursor <= end - 24.0:
+		var cursor := start + 24.0
+		while cursor <= end - 22.0:
 			step += 1
 			for side: float in [-1.0, 1.0]:
-				if _infill_built >= 28:
-					return
-				var half_w := 8.0 + float(absi(hash(str(street.get("id", "")) + str(step)
-					+ str(int(side)))) % 3)
-				var half_d := 7.5
-				var offset: float = side * (width * 0.5 + 10.5 + half_d)
-				var x := coord + offset if along_z else cursor
-				var z := cursor if along_z else coord + offset
-				if not _infill_slot_clear(x, z, half_w, half_d, streets, landmarks, blocks,
-						gates, roundabouts, spawn_point, park):
-					continue
-				var height := 11.0 + float(absi(hash(str(x) + str(z))) % 9) * 2.0
-				var style := _kit.style_for("infill%d" % step, height)
-				if style == "tower" or style == "glass":
-					style = "commercial"
-				var facing := Vector3(-side, 0.0, 0.0) if along_z else Vector3(0.0, 0.0, -side)
-				_kit.add_building(style, x, z, half_w, half_d, height, facing, false,
-					absi(hash(str(x))) % 4)
-				_infill_built += 1
-			cursor += 36.0
+				# Two rows deep: the street wall first, then a taller back-of-block
+				# row that gives the skyline depth behind it.
+				for row in 2:
+					if _infill_built >= 64:
+						return
+					var half_w := 7.0 + float(absi(hash(str(street.get("id", "")) + str(step)
+						+ str(int(side)) + str(row))) % 3)
+					var half_d := 7.0
+					var gap := 10.0 if row == 0 else 24.0
+					var offset: float = side * (width * 0.5 + gap + half_d +
+						(float(row) * (half_d * 2.0 + 5.0)))
+					var x := coord + offset if along_z else cursor
+					var z := cursor if along_z else coord + offset
+					if not _infill_slot_clear(x, z, half_w, half_d, streets, landmarks, blocks,
+							gates, roundabouts, spawn_point, park):
+						continue
+					var height := 11.0 + float(absi(hash(str(x) + str(z))) % 9) * 2.0
+					if row == 1:
+						height = 18.0 + float(absi(hash(str(z) + str(step))) % 12) * 2.5
+					var style := _kit.style_for("infill%d" % step, height)
+					if row == 0 and (style == "tower" or style == "glass"):
+						style = "commercial"
+					var facing := Vector3(-side, 0.0, 0.0) if along_z else Vector3(0.0, 0.0, -side)
+					_kit.add_building(style, x, z, half_w, half_d, height, facing, false,
+						absi(hash(str(x))) % 4)
+					_infill_built += 1
+			cursor += 30.0
 
 
 func _infill_slot_clear(x: float, z: float, half_w: float, half_d: float,
@@ -987,13 +996,22 @@ func _parliament(parent: Node3D, x: float, z: float, _half_w: float, _half_d: fl
 	for band in 3:
 		_kit.add_box("trim_stone", Transform3D(Basis(),
 			Vector3(tower_x, 17.0 + band * 8.0, tower_z)), Vector3(8.2, 0.5, 8.2))
-	for side: float in [-1.0, 1.0]:
-		_kit.add_box("sign_amber", Transform3D(Basis(),
-			Vector3(tower_x + side * 3.84, height - 5.0, tower_z)),
-			Vector3(0.12, 2.0, 2.0))
-		_kit.add_box("sign_amber", Transform3D(Basis(),
-			Vector3(tower_x, height - 5.0, tower_z + side * 3.84)),
-			Vector3(2.0, 2.0, 0.12))
+	# Clock faces on all four sides. This is the detail that makes the tower
+	# read as Parliament's clock tower from the road rather than a blank slab.
+	for side in 4:
+		var angle := TAU * float(side) / 4.0
+		var normal := Vector3(cos(angle), 0.0, sin(angle))
+		var right := Vector3(-normal.z, 0.0, normal.x)
+		var dial_basis := Basis(right, Vector3.UP, normal)
+		var dial := Vector3(tower_x, height - 5.2, tower_z) + normal * 3.88
+		_kit.add_box("trim_stone", Transform3D(dial_basis, dial),
+			Vector3(3.1, 3.1, 0.1), NairobiKit.TILE_TRIM)
+		_kit.add_box("glass_window", Transform3D(dial_basis, dial + normal * 0.08),
+			Vector3(2.6, 2.6, 0.06))
+		_kit.add_box("trim_stone", Transform3D(dial_basis, dial + normal * 0.14 + Vector3.UP * 0.5),
+			Vector3(0.16, 1.5, 0.06))
+		_kit.add_box("trim_stone", Transform3D(dial_basis, dial + normal * 0.14
+			+ right * 0.35 + Vector3.UP * 0.02), Vector3(0.9, 0.16, 0.06))
 	_kit.add_frustum("roof_copper", Transform3D(Basis(), Vector3(tower_x, height + 2.6, tower_z)),
 		Vector2(8.4, 8.4), Vector2(0.6, 0.6), 5.2)
 	_kit.add_box("metal_light", Transform3D(Basis(), Vector3(tower_x, height + 7.8, tower_z)),
@@ -1253,8 +1271,10 @@ func _build_expressway(piers: Array) -> void:
 		deck_x = float(pier.get("x", 0.0))
 	var length := max_z - min_z + 44.0
 	var centre_z := (min_z + max_z) * 0.5
-	var concrete := _mat("expressway_concrete", Color(0.66, 0.66, 0.65), 0.88)
-	var soffit := _mat("expressway_soffit", Color(0.74, 0.73, 0.7), 0.95)
+	# A light, warm concrete set: the viaduct used to read as a dark slab against
+	# a bright sky, which is what made the underpass oppressive.
+	var concrete := _mat("expressway_concrete", Color(0.74, 0.73, 0.7), 0.88)
+	var soffit := _mat("expressway_soffit", Color(0.82, 0.8, 0.76), 0.95)
 	var asphalt := _asphalt_material(Vector2(EXPRESSWAY_HALF_WIDTH * 2.0 / 4.0, length / 4.0))
 	var deck_top := EXPRESSWAY_DECK_Y + 0.275
 
@@ -1284,7 +1304,7 @@ func _build_expressway(piers: Array) -> void:
 			Vector3(edge_x, deck_top + 0.55, centre_z)), Vector3(0.5, 1.1, length))
 		_kit.add_box("metal_light", Transform3D(Basis(),
 			Vector3(edge_x, deck_top + 1.55, centre_z)), Vector3(0.12, 0.6, length))
-		_kit.add_box("glass_curtain", Transform3D(Basis(),
+		_kit.add_box("glass_barrier", Transform3D(Basis(),
 			Vector3(edge_x, deck_top + 2.35, centre_z)), Vector3(0.16, 1.2, length),
 			Vector2(1, 1))
 		# Lane edge line and the dashed centre line.
@@ -1317,11 +1337,28 @@ func _build_expressway(piers: Array) -> void:
 		lamp_side = -lamp_side
 		lamp_z += 26.0
 	# Soffit light strips keep the underside from reading as a void.
-	for index in 10:
-		var z := min_z - 8.0 + float(index) * (length / 10.0)
-		_add_box_mat("SoffitLight", Vector3(EXPRESSWAY_HALF_WIDTH * 1.5, 0.08, 0.25),
-			Vector3(deck_x, EXPRESSWAY_DECK_Y - 0.65, z),
-			_emissive_mat("soffit_light", Color(1.0, 0.86, 0.66), 0.9), group)
+	for index in 14:
+		var z := min_z - 8.0 + float(index) * (length / 14.0)
+		_add_box_mat("SoffitLight", Vector3(EXPRESSWAY_HALF_WIDTH * 1.55, 0.1, 0.4),
+			Vector3(deck_x, EXPRESSWAY_DECK_Y - 0.68, z),
+			_emissive_mat("soffit_light", Color(1.0, 0.88, 0.7), 2.6), group)
+
+	# Low-cost warm pools under the deck (no shadows): the road below the
+	# Expressway stays readable instead of collapsing into a black tunnel.
+	var light_z := min_z - 10.0
+	var wash_index := 0
+	while light_z < max_z + 10.0:
+		var wash := OmniLight3D.new()
+		wash.name = "SoffitWash%d" % wash_index
+		wash.position = Vector3(deck_x, EXPRESSWAY_DECK_Y - 1.6, light_z)
+		wash.light_color = Color(1.0, 0.84, 0.62)
+		wash.light_energy = 0.9
+		wash.omni_range = 24.0
+		wash.omni_attenuation = 1.4
+		wash.shadow_enabled = false
+		group.add_child(wash)
+		wash_index += 1
+		light_z += 34.0
 
 	for entry: Variant in piers:
 		var pier: Dictionary = entry
@@ -1332,13 +1369,21 @@ func _build_expressway(piers: Array) -> void:
 		var half_d := float(pier.get("half_d", 2.2))
 		for side: float in [-1.0, 1.0]:
 			var column := Vector3(x + side * 3.4, height * 0.5, z)
-			# Tapered column with a base plinth and a flared pier cap.
-			_kit.add_cylinder("concrete", Transform3D(Basis(), column), half_w, half_w * 0.88,
-				height, 14, NairobiKit.TILE_WALL)
+			# Slimmer tapered shaft with a base plinth and vertical reveals, so a
+			# pier reads as engineered concrete rather than a blank drum.
+			var shaft := half_w * 0.82
+			_kit.add_cylinder("concrete", Transform3D(Basis(), column), shaft, shaft * 0.86,
+				height, 16, NairobiKit.TILE_WALL)
 			_kit.add_box("concrete", Transform3D(Basis(),
-				Vector3(column.x, 0.45, z)), Vector3(half_w * 2.4, 0.9, half_d * 2.4))
+				Vector3(column.x, 0.45, z)), Vector3(half_w * 2.1, 0.9, half_d * 2.1))
 			_kit.add_cylinder("metal_dark", Transform3D(Basis(),
-				Vector3(column.x, 2.4, z)), half_w * 1.02, half_w * 1.02, 0.14, 14)
+				Vector3(column.x, 2.4, z)), shaft * 1.01, shaft * 1.01, 0.14, 16)
+			for reveal in 4:
+				var angle := TAU * float(reveal) / 4.0 + PI * 0.25
+				var offset := Vector3(cos(angle), 0.0, sin(angle)) * shaft * 0.98
+				_kit.add_box("trim_dark", Transform3D(Basis(),
+					column + offset + Vector3.UP * (1.6 + (height - 3.4) * 0.5)),
+					Vector3(0.12, height - 3.4, 0.12))
 		_kit.add_frustum("concrete", Transform3D(Basis(),
 			Vector3(x, height + 0.35, z)), Vector2(EXPRESSWAY_HALF_WIDTH * 2.05, half_d * 1.7),
 			Vector2(EXPRESSWAY_HALF_WIDTH * 1.85, half_d * 1.5), 0.7)
@@ -1346,7 +1391,113 @@ func _build_expressway(piers: Array) -> void:
 			Vector3(x, height + 0.82, z)), Vector3(EXPRESSWAY_HALF_WIDTH * 1.8, 0.22, half_d * 1.3))
 
 
-# --- park --------------------------------------------------------------------
+## Low warehouses, workshops and walled plots on the land between the street
+## grid and the circuit edge. They fill the "empty ground" the aerial view
+## showed without touching a road, landmark or checkpoint. Sheds and roofs are
+## two MultiMeshes, so the extra fabric costs two draw calls.
+func _build_plot_fill(track: Dictionary) -> void:
+	var streets: Array = track.get("streets", [])
+	var landmarks: Array = track.get("landmarks", [])
+	var blocks: Array = track.get("city_blocks", [])
+	var gates: Array = track.get("checkpoints", [])
+	var roundabouts: Array = track.get("roundabouts", [])
+	var spawn: Dictionary = track.get("spawn", {})
+	var spawn_point := Vector2(float(spawn.get("x", 0.0)), float(spawn.get("z", 0.0)))
+	var park := Rect2(-206.0, -42.0, 120.0, 120.0)
+	var group := Node3D.new()
+	group.name = "PlotFill"
+	add_child(group)
+	var sheds: Array[Transform3D] = []
+	var roofs: Array[Transform3D] = []
+	var tones: Array[Color] = []
+	var x := -236.0
+	while x <= 268.0:
+		var z := -244.0
+		while z <= 284.0:
+			var roll := absi(hash("plot%.0f|%.0f" % [x, z]))
+			# Breaks the grid so the fabric does not read as rows of blank boxes.
+			var px := x + float(roll % 11) - 5.0
+			var pz := z + float((roll / 11) % 11) - 5.0
+			var half_w := 4.5 + float(roll % 4)
+			var half_d := 4.0 + float((roll / 4) % 4)
+			if _infill_slot_clear(px, pz, half_w, half_d, streets, landmarks, blocks,
+					gates, roundabouts, spawn_point, park):
+				var height := 4.4 + float((roll / 16) % 6) * 0.8
+				var basis := Basis().scaled(Vector3(half_w * 2.0, height, half_d * 2.0))
+				sheds.append(Transform3D(basis, Vector3(px, height * 0.5, pz)))
+				var roof_basis := Basis().scaled(Vector3(half_w * 2.0 + 0.6, 0.26, half_d * 2.0 + 0.6))
+				roofs.append(Transform3D(roof_basis, Vector3(px, height + 0.13, pz)))
+				# Muted corrugated greys and rusts: a workshop wall must not glow
+				# white in the sun and pull the eye off the street wall.
+				var wall := 0.6 + float(roll % 5) * 0.035
+				tones.append(Color(wall, wall * 0.95, wall * 0.88) if roll % 3 != 0
+					else Color(0.5, 0.52, 0.54))
+			z += 34.0
+		x += 40.0
+	var shed_material := _mat("plot_shed", Color(0.62, 0.6, 0.56), 0.95)
+	shed_material.vertex_color_use_as_albedo = true
+	var roof_material := _mat("plot_roof", Color(0.53, 0.47, 0.41), 0.92)
+	_multimesh(group, "Sheds", sheds, tones, shed_material, false)
+	_multimesh(group, "ShedRoofs", roofs, [], roof_material, false)
+
+
+## Cheap horizon: a deterministic ring of low-poly blocks beyond the playable
+## ground so the city does not end in a flat plane at the edge of the fog.
+func _build_distant_city(_track: Dictionary) -> void:
+	var group := Node3D.new()
+	group.name = "DistantCity"
+	add_child(group)
+	var transforms: Array[Transform3D] = []
+	var tones: Array[Color] = []
+	var centre := Vector2(-20.0, 10.0)
+	for index in 140:
+		var roll := absi(hash("distant%d" % index))
+		if roll % 5 == 0:
+			continue
+		var angle := TAU * float(index) / 110.0 + float(roll % 100) * 0.001
+		var radius := 400.0 + float(roll % 190)
+		var point := centre + Vector2(cos(angle), sin(angle)) * radius
+		var width := 10.0 + float(roll % 9) * 1.8
+		var depth := 10.0 + float((roll / 9) % 8) * 1.8
+		var height := 10.0 + float((roll / 72) % 10) * 3.0
+		var basis := Basis().scaled(Vector3(width, height, depth))
+		transforms.append(Transform3D(basis, Vector3(point.x, height * 0.5, point.y)))
+		# Cool, desaturated silhouettes: at this distance a bright block reads
+		# as a cardboard box on the horizon instead of haze.
+		var tone := 0.3 + float(roll % 6) * 0.014
+		tones.append(Color(tone * 1.0, tone * 1.02, tone * 1.05))
+	var material := _mat("distant_city", Color(0.4, 0.43, 0.47), 0.95)
+	material.vertex_color_use_as_albedo = true
+	# Unshaded: these read as haze, so the sun must not be able to blow them
+	# into a white wall along the horizon at golden hour.
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var instance := _multimesh(group, "DistantBlocks", transforms, tones, material, false)
+	instance.visibility_range_end = 1400.0
+
+
+## Commits one MultiMesh group from unit-cube transforms (the mesh itself is a
+## 1 m box, so every instance carries its own size).
+func _multimesh(parent: Node3D, node_name: String, transforms: Array[Transform3D],
+		colors: Array[Color], material: Material, shadows: bool) -> MultiMeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = not colors.is_empty()
+	multi.mesh = mesh
+	multi.instance_count = transforms.size()
+	for index in transforms.size():
+		multi.set_instance_transform(index, transforms[index])
+		if multi.use_colors and index < colors.size():
+			multi.set_instance_color(index, colors[index])
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = multi
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance
+
 
 func _build_park(landmarks: Array) -> void:
 	var group := Node3D.new()

@@ -45,6 +45,7 @@ var _max_nitro := 1.0
 
 func _ready() -> void:
 	UiTheme.apply(self)
+	_style_showroom()
 	get_tree().paused = false
 	back_button.pressed.connect(GameManager.return_to_menu)
 	race_button.pressed.connect(_start_race)
@@ -60,6 +61,31 @@ func _ready() -> void:
 	_paint_index = SettingsManager.paint_index(str(_loader.vehicles[_index].id))
 	_refresh()
 	AudioManager.play_menu_music(-20.0)
+
+
+## Gate 2.6.1 showroom skin: brighter glass card, display typography and one
+## clear primary action. The 3D stage and its lighting are untouched.
+func _style_showroom() -> void:
+	var panel := $Panel as PanelContainer
+	panel.add_theme_stylebox_override("panel", UiTheme.panel_style(0.84, 0.32, 20, UiTheme.CYAN, 4))
+	$LeftShade.color = Color(0.015, 0.03, 0.05, 0.66)
+	%Kicker.add_theme_font_override("font", UiTheme.FONT_TEXT_SEMI)
+	%Kicker.add_theme_font_size_override("font_size", 14)
+	%Kicker.add_theme_color_override("font_color", UiTheme.CYAN)
+	name_label.add_theme_font_override("font", UiTheme.FONT_DISPLAY)
+	name_label.add_theme_font_size_override("font_size", 42)
+	for path: String in ["Panel/Column/StatsCaption", "Panel/Column/PaintCaption"]:
+		var caption := get_node_or_null(path) as Label
+		if caption != null:
+			caption.add_theme_font_override("font", UiTheme.FONT_TEXT_SEMI)
+	%PaintNameLabel.add_theme_font_override("font", UiTheme.FONT_TEXT_SEMI)
+	var hint := get_node_or_null("HintLabel") as Label
+	if hint != null:
+		hint.add_theme_font_override("font", UiTheme.FONT_TEXT_SEMI)
+		hint.add_theme_color_override("font_color", UiTheme.MUTED)
+	UiTheme.apply_primary(race_button)
+	prev_button.add_theme_font_override("font", UiTheme.FONT_DISPLAY)
+	next_button.add_theme_font_override("font", UiTheme.FONT_DISPLAY)
 
 
 func _compute_scales() -> void:
