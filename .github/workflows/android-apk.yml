@@ -135,6 +135,28 @@ jobs:
       - name: Import project and point Godot at the SDKs
         run: ./Tools/ci/configure_godot_android.sh "$GODOT_BIN" GodotProject
 
+      - name: Capture Gate 3 screenshots
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri
+          mkdir -p "$GITHUB_WORKSPACE/dist/shots"
+          xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path GodotProject \
+            --rendering-driver opengl3 res://tools/render/render_capture.tscn -- \
+            --scene=res://scenes/menus/main_menu.tscn --out="$GITHUB_WORKSPACE/dist/shots/menu.png"
+          xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path GodotProject \
+            --rendering-driver opengl3 res://tools/render/render_capture.tscn -- \
+            --scene=res://scenes/menus/garage.tscn --out="$GITHUB_WORKSPACE/dist/shots/garage.png"
+          xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path GodotProject \
+            --rendering-driver opengl3 res://tools/render/render_capture.tscn -- \
+            --scene=res://scenes/tracks/nairobi_cbd.tscn --out="$GITHUB_WORKSPACE/dist/shots/race.png"
+
+      - name: Upload Gate 3 screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate3-screenshots-${{ github.sha }}
+          path: dist/shots/*.png
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Run headless GDScript tests
         run: |
           set -o pipefail

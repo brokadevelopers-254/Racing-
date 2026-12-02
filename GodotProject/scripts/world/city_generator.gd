@@ -68,6 +68,7 @@ func generate(track: Dictionary) -> Array:
 	_build_park(track.get("landmarks", []))
 	_build_street_props(track)
 	_build_expressway_gantries(track.get("expressway_piers", []))
+	_build_world_colliders(track)
 	_flush_kit()
 	_flush_props()
 	return _build_gates(track)
@@ -377,6 +378,8 @@ func _build_ground(track: Dictionary) -> void:
 	add_child(ground)
 
 	var floor_body := StaticBody3D.new()
+	floor_body.collision_layer = 2
+	floor_body.collision_mask = 0
 	floor_body.name = "GroundCollision"
 	var floor_shape := BoxShape3D.new()
 	floor_shape.size = Vector3(size_x, 1.0, size_z)
@@ -2086,3 +2089,95 @@ func _build_expressway_gantries(piers: Array) -> void:
 		border_bot.material_override = white_mat
 		border_bot.position = Vector3(0.0, -0.92, 0.0)
 		holder.add_child(border_bot)
+
+
+## Phase 2: Static primitive colliders for every landmark, city block,
+## expressway pier, and world perimeter barrier (collision_layer = 2).
+func _build_world_colliders(track: Dictionary) -> void:
+	var body := StaticBody3D.new()
+	body.name = "WorldColliders"
+	body.collision_layer = 2
+	body.collision_mask = 0
+	add_child(body)
+
+	# 1. Landmarks (skip open park ground; monument has its own plinth)
+	for entry: Variant in track.get("landmarks", []):
+		if not (entry is Dictionary):
+			continue
+		var lm: Dictionary = entry
+		var lid := str(lm.get("id", ""))
+		if lid == "uhuru-park":
+			continue
+		var hw := maxf(2.0, float(lm.get("collider_half_w", 10.0)))
+		var hd := maxf(2.0, float(lm.get("collider_half_d", 10.0)))
+		var h := maxf(8.0, float(lm.get("height", 20.0)))
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(hw * 2.0, h, hd * 2.0)
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		col.position = Vector3(float(lm.get("x", 0.0)), h * 0.5, float(lm.get("z", 0.0)))
+		body.add_child(col)
+
+	# 2. City blocks (keep clear of racing line)
+	var line: Array = track.get("racing_line", [])
+	for entry: Variant in track.get("city_blocks", []):
+		if not (entry is Dictionary):
+			continue
+		var blk: Dictionary = entry
+		var bx := float(blk.get("x", 0.0))
+		var bz := float(blk.get("z", 0.0))
+		var hw := maxf(2.0, float(blk.get("half_w", 8.0)))
+		var hd := maxf(2.0, float(blk.get("half_d", 8.0)))
+		var h := maxf(6.0, float(blk.get("height", 16.0)))
+		var blocked := false
+		for pt: Variant in line:
+			if pt is Dictionary:
+				var dx := absf(float(pt.get("x", 0.0)) - bx)
+				var dz := absf(float(pt.get("z", 0.0)) - bz)
+				if dx < hw + 5.5 and dz < hd + 5.5:
+					blocked = true
+					break
+		if blocked:
+			continue
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(hw * 2.0, h, hd * 2.0)
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		col.position = Vector3(bx, h * 0.5, bz)
+		body.add_child(col)
+
+	# 3. Expressway piers
+	var pier_shape := CylinderShape3D.new()
+	pier_shape.radius = 1.05
+	pier_shape.height = EXPRESSWAY_DECK_Y
+	for entry: Variant in track.get("expressway_piers", []):
+		if not (entry is Dictionary):
+			continue
+		var col := CollisionShape3D.new()
+		col.shape = pier_shape
+		col.position = Vector3(float(entry.get("x", 0.0)), EXPRESSWAY_DECK_Y * 0.5, float(entry.get("z", 0.0)))
+		body.add_child(col)
+
+	# 4. World perimeter barriers
+	var bounds: Dictionary = track.get("world_bounds", {})
+	var min_x := float(bounds.get("min_x", -240.0)) - 24.0
+	var max_x := float(bounds.get("max_x", 240.0)) + 24.0
+	var min_z := float(bounds.get("min_z", -280.0)) - 24.0
+	var max_z := float(bounds.get("max_z", 320.0)) + 24.0
+	var span_x := max_x - min_x
+	var span_z := max_z - min_z
+	var cx := (min_x + max_x) * 0.5
+	var cz := (min_z + max_z) * 0.5
+	var walls := [
+		[Vector3(cx, 4.0, min_z), Vector3(span_x, 8.0, 4.0)],
+		[Vector3(cx, 4.0, max_z), Vector3(span_x, 8.0, 4.0)],
+		[Vector3(min_x, 4.0, cz), Vector3(4.0, 8.0, span_z)],
+		[Vector3(max_x, 4.0, cz), Vector3(4.0, 8.0, span_z)],
+	]
+	for w: Array in walls:
+		var ws := BoxShape3D.new()
+		ws.size = w[1]
+		var wc := CollisionShape3D.new()
+		wc.shape = ws
+		wc.position = w[0]
+		body.add_child(wc)
