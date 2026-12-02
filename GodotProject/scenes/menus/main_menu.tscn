@@ -4,14 +4,15 @@
 [ext_resource type="Script" path="res://scripts/ui/vehicle_stage.gd" id="2_stage"]
 
 [sub_resource type="Gradient" id="Gradient_shade"]
-offsets = PackedFloat32Array(0, 0.7, 1)
-colors = PackedColorArray(0.012, 0.026, 0.045, 0.95, 0.012, 0.026, 0.045, 0.78, 0.012, 0.026, 0.045, 0)
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(0.03, 0.035, 0.045, 0.88, 0.03, 0.035, 0.045, 0.36, 0.03, 0.035, 0.045, 0)
 
 [sub_resource type="GradientTexture2D" id="GradientTexture2D_shade"]
 gradient = SubResource("Gradient_shade")
-width = 720
-height = 64
-fill_to = Vector2(1, 0)
+width = 64
+height = 520
+fill_from = Vector2(0, 1)
+fill_to = Vector2(0, 0)
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -33,116 +34,174 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("2_stage")
 auto_spin = true
-spin_speed = 0.22
+spin_speed = 0.24
 camera_orbit = true
 
-[node name="Shade" type="ColorRect" parent="."]
+[node name="BottomShade" type="TextureRect" parent="."]
 layout_mode = 1
-anchors_preset = 15
+anchors_preset = 12
+anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_top = -340.0
 grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-color = Color(0.01, 0.012, 0.018, 0.25)
-
-[node name="LeftShade" type="TextureRect" parent="."]
-layout_mode = 1
-anchors_preset = 9
-anchor_bottom = 1.0
-offset_right = 760.0
-grow_vertical = 2
+grow_vertical = 0
 mouse_filter = 2
 texture = SubResource("GradientTexture2D_shade")
 expand_mode = 1
 
-[node name="Accent" type="ColorRect" parent="."]
+[node name="KenyaRibbon" type="HBoxContainer" parent="."]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 5.0
+offset_bottom = 6.0
 grow_horizontal = 2
 mouse_filter = 2
-color = Color(1, 0.42, 0.09, 1)
+theme_override_constants/separation = 0
 
-[node name="Column" type="VBoxContainer" parent="."]
+[node name="BlackStripe" type="ColorRect" parent="KenyaRibbon"]
+layout_mode = 2
+size_flags_horizontal = 3
+color = Color(0.06, 0.07, 0.09, 1)
+
+[node name="RedStripe" type="ColorRect" parent="KenyaRibbon"]
+layout_mode = 2
+size_flags_horizontal = 3
+color = Color(0.86, 0.16, 0.14, 1)
+
+[node name="GreenStripe" type="ColorRect" parent="KenyaRibbon"]
+layout_mode = 2
+size_flags_horizontal = 3
+color = Color(0.043, 0.45, 0.24, 1)
+
+[node name="AmberStripe" type="ColorRect" parent="KenyaRibbon"]
+layout_mode = 2
+size_flags_horizontal = 3
+color = Color(1, 0.54, 0.12, 1)
+
+[node name="HeaderBox" type="VBoxContainer" parent="."]
 layout_mode = 1
-anchors_preset = 9
-anchor_bottom = 1.0
-offset_left = 64.0
-offset_top = 58.0
-offset_right = 524.0
-offset_bottom = -58.0
-grow_vertical = 2
-theme_override_constants/separation = 12
+offset_left = 48.0
+offset_top = 34.0
+offset_right = 680.0
+offset_bottom = 260.0
+mouse_filter = 2
+theme_override_constants/separation = 6
 
-[node name="Kicker" type="Label" parent="Column"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.55, 0.2, 1)
-theme_override_font_sizes/font_size = 16
-text = "BROKA DEVELOPERS PRESENTS"
-
-[node name="Title" type="Label" parent="Column"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 62
-text = "NAIROBI
-RACING"
-
-[node name="Subtitle" type="Label" parent="Column"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.82, 0.85, 0.9, 1)
-theme_override_font_sizes/font_size = 17
-text = "Golden-hour street racing through the Nairobi CBD."
-autowrap_mode = 2
-
-[node name="BestLapLabel" type="Label" parent="Column"]
+[node name="Kicker" type="Label" parent="HeaderBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.66, 0.72, 0.8, 1)
+theme_override_colors/font_color = Color(0.36, 0.9, 0.63, 1)
 theme_override_font_sizes/font_size = 15
-text = "No best lap recorded yet"
+text = "NAIROBI · A104 STREET CIRCUIT"
 
-[node name="Gap" type="Control" parent="Column"]
-custom_minimum_size = Vector2(0, 18)
+[node name="TitleRow" type="HBoxContainer" parent="HeaderBox"]
 layout_mode = 2
+theme_override_constants/separation = 14
 
-[node name="RaceButton" type="Button" parent="Column"]
+[node name="Title" type="Label" parent="HeaderBox/TitleRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 58)
 layout_mode = 2
-theme_override_font_sizes/font_size = 21
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.65)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 86
+text = "NAIROBI"
+
+[node name="TitleAccent" type="Label" parent="HeaderBox/TitleRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.54, 0.12, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.65)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 86
+text = "RACING"
+
+[node name="Subtitle" type="Label" parent="HeaderBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.95, 0.98, 0.95)
+theme_override_font_sizes/font_size = 17
+text = "Golden-hour CBD street circuit · 3 Laps · 4 Racers · KICC to Uhuru Highway"
+
+[node name="DriverCard" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -360.0
+offset_top = 34.0
+offset_right = -44.0
+offset_bottom = 142.0
+grow_horizontal = 0
+
+[node name="DriverCol" type="VBoxContainer" parent="DriverCard"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SelectedCarLabel" type="Label" parent="DriverCard/DriverCol"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Garage: Nganya 111 Turbo"
+horizontal_alignment = 2
+
+[node name="BestLapLabel" type="Label" parent="DriverCard/DriverCol"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.36, 0.9, 0.63, 1)
+theme_override_font_sizes/font_size = 15
+text = "Best lap: --:--.---"
+horizontal_alignment = 2
+
+[node name="ActionDock" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 48.0
+offset_top = -124.0
+offset_right = -44.0
+offset_bottom = -48.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 14
+
+[node name="RaceButton" type="Button" parent="ActionDock"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(230, 64)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
 text = "START RACE"
 
-[node name="FreeDriveButton" type="Button" parent="Column"]
+[node name="FreeDriveButton" type="Button" parent="ActionDock"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(160, 64)
 layout_mode = 2
 text = "FREE DRIVE"
 
-[node name="GarageButton" type="Button" parent="Column"]
+[node name="GarageButton" type="Button" parent="ActionDock"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(150, 64)
 layout_mode = 2
 text = "GARAGE"
 
-[node name="OptionsButton" type="Button" parent="Column"]
+[node name="Spacer" type="Control" parent="ActionDock"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="OptionsButton" type="Button" parent="ActionDock"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(138, 64)
 layout_mode = 2
 text = "OPTIONS"
 
-[node name="QuitButton" type="Button" parent="Column"]
+[node name="QuitButton" type="Button" parent="ActionDock"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(110, 64)
 layout_mode = 2
 text = "QUIT"
-
-[node name="SelectedCarLabel" type="Label" parent="Column"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.66, 0.74, 1)
-theme_override_font_sizes/font_size = 15
-text = "Garage selection: Safari Rally GT"
 
 [node name="Footer" type="Label" parent="."]
 layout_mode = 1
@@ -150,14 +209,15 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -40.0
-offset_bottom = -14.0
+offset_left = 48.0
+offset_top = -34.0
+offset_right = -44.0
+offset_bottom = -10.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_colors/font_color = Color(0.5, 0.55, 0.62, 1)
-theme_override_font_sizes/font_size = 14
-text = "NAIROBI RACING  ·  Gate 3 Nairobi UI  ·  Godot 4.7.2 Mobile"
-horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.68, 0.74, 0.82, 0.9)
+theme_override_font_sizes/font_size = 13
+text = "NAIROBI RACING  ·  Gate 3 Broadcast UI  ·  Godot 4.7.2 Mobile"
 
 [node name="OptionsPanel" type="PanelContainer" parent="."]
 unique_name_in_owner = true

@@ -67,6 +67,7 @@ func generate(track: Dictionary) -> Array:
 	_build_expressway(track.get("expressway_piers", []))
 	_build_park(track.get("landmarks", []))
 	_build_street_props(track)
+	_build_expressway_gantries(track.get("expressway_piers", []))
 	_flush_kit()
 	_flush_props()
 	return _build_gates(track)
@@ -847,55 +848,56 @@ func _build_landmarks(landmarks: Array) -> void:
 ## inside the collider footprint so it never spills onto City Hall Way.
 func _kicc(_parent: Node3D, x: float, z: float, height: float) -> void:
 	_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, 0.55, z)),
-		Vector3(31.0, 1.1, 31.0), NairobiKit.TILE_TRIM)
-	# Conference centre drum with a glazed ribbon and a projecting canopy.
-	_kit.add_cylinder("wall_terracotta", Transform3D(Basis(), Vector3(x, 5.4, z)),
-		14.4, 14.0, 8.6, 40, NairobiKit.TILE_WALL)
-	_kit.add_cylinder("glass_curtain", Transform3D(Basis(), Vector3(x, 4.9, z)),
-		14.58, 14.5, 2.4, 40, Vector2(1, 1))
-	_kit.add_cylinder("trim_stone", Transform3D(Basis(), Vector3(x, 9.9, z)),
-		15.1, 14.8, 0.6, 40, NairobiKit.TILE_TRIM)
-	# Shaft with vertical ribs and four glazing bands.
-	var shaft_top := height - 16.0
-	var shaft_bottom := 9.6
+		Vector3(34.0, 1.1, 34.0), NairobiKit.TILE_TRIM)
+	# Conference centre podium drum
+	_kit.add_cylinder("wall_terracotta", Transform3D(Basis(), Vector3(x, 4.8, z)),
+		14.4, 14.0, 7.6, 40, NairobiKit.TILE_WALL)
+	_kit.add_cylinder("trim_stone", Transform3D(Basis(), Vector3(x, 8.9, z)),
+		15.0, 14.7, 0.6, 40, NairobiKit.TILE_TRIM)
+	# Main cylindrical shaft with 22 tight terracotta sun-breaker rings (real KICC profile)
+	var shaft_top := height - 15.0
+	var shaft_bottom := 8.8
 	var shaft_height := shaft_top - shaft_bottom
-	_kit.add_cylinder("wall_terracotta", Transform3D(Basis(),
-		Vector3(x, shaft_bottom + shaft_height * 0.5, z)), 9.4, 9.1,
-		shaft_height, 36, NairobiKit.TILE_WALL)
-	for band in 4:
-		var band_y := shaft_bottom + shaft_height * (0.16 + float(band) * 0.2)
-		_kit.add_cylinder("glass_curtain", Transform3D(Basis(), Vector3(x, band_y, z)),
-			9.55, 9.5, 2.1, 36, Vector2(1, 1))
-	for index in 24:
-		var angle := TAU * float(index) / 24.0
+	_kit.add_cylinder("glass_window", Transform3D(Basis(),
+		Vector3(x, shaft_bottom + shaft_height * 0.5, z)), 9.1, 8.9,
+		shaft_height, 36, Vector2(4.0, 4.0))
+	for index in 20:
+		var angle := TAU * float(index) / 20.0
 		var rib := Transform3D(Basis(Vector3.UP, -angle),
-			Vector3(x + cos(angle) * 9.95, shaft_bottom + shaft_height * 0.5, z + sin(angle) * 9.95))
-		_kit.add_box("trim_stone", rib, Vector3(0.5, shaft_height, 0.85), NairobiKit.TILE_TRIM)
-	for band in 5:
-		var y := shaft_bottom + shaft_height * (float(band) + 0.5) / 5.0
-		_kit.add_cylinder("trim_stone", Transform3D(Basis(), Vector3(x, y, z)),
-			9.78, 9.76, 0.32, 36, NairobiKit.TILE_TRIM)
-	# Mushroom crown: inverted cone, roof disc, upper drum and spire.
+			Vector3(x + cos(angle) * 9.35, shaft_bottom + shaft_height * 0.5, z + sin(angle) * 9.35))
+		_kit.add_box("wall_terracotta", rib, Vector3(0.45, shaft_height, 0.72), NairobiKit.TILE_TRIM)
+	var ring_count := 22
+	for band in ring_count:
+		var y := shaft_bottom + shaft_height * (float(band) + 0.5) / float(ring_count)
+		_kit.add_cylinder("wall_terracotta", Transform3D(Basis(), Vector3(x, y, z)),
+			9.75, 9.72, 0.52, 36, NairobiKit.TILE_TRIM)
+	# Mushroom crown + helipad + spire
 	_kit.add_cylinder("wall_terracotta", Transform3D(Basis(),
-		Vector3(x, shaft_top + 2.6, z)), 9.1, 14.7, 5.4, 36, NairobiKit.TILE_WALL)
+		Vector3(x, shaft_top + 2.6, z)), 9.0, 14.8, 5.4, 36, NairobiKit.TILE_WALL)
 	_kit.add_cylinder("trim_stone", Transform3D(Basis(),
-		Vector3(x, shaft_top + 5.5, z)), 14.9, 14.6, 1.0, 36, NairobiKit.TILE_TRIM)
+		Vector3(x, shaft_top + 5.5, z)), 15.0, 14.7, 1.0, 36, NairobiKit.TILE_TRIM)
 	_kit.add_cylinder("wall_terracotta", Transform3D(Basis(),
 		Vector3(x, shaft_top + 7.8, z)), 5.6, 5.2, 3.6, 24, NairobiKit.TILE_WALL)
-	_kit.add_cylinder("trim_stone", Transform3D(Basis(),
-		Vector3(x, shaft_top + 9.9, z)), 6.1, 5.8, 0.55, 24, NairobiKit.TILE_TRIM)
 	_kit.add_box("metal_light", Transform3D(Basis(),
-		Vector3(x, shaft_top + 15.0, z)), Vector3(0.35, 9.0, 0.35))
-	# Entrance canopy facing City Hall Way.
+		Vector3(x, shaft_top + 14.5, z)), Vector3(0.35, 9.0, 0.35))
+	# Iconic Conical Amphitheatre beside the tower
 	var facing := _facing_for(x, z)
-	var basis := Basis(Vector3(facing.z, 0.0, -facing.x), Vector3.UP, facing)
-	_kit.add_box("trim_stone", Transform3D(basis,
-		Vector3(x + facing.x * 15.6, 6.2, z + facing.z * 15.6)),
-		Vector3(12.0, 0.45, 4.0), NairobiKit.TILE_TRIM)
+	var tangent := Vector3(facing.z, 0.0, -facing.x)
+	var amph_pos := Vector3(x, 0.0, z) + tangent * 17.0 + facing * 6.0
+	_kit.add_cylinder("wall_sandstone", Transform3D(Basis(), amph_pos + Vector3.UP * 2.4),
+		9.5, 9.5, 4.8, 24, NairobiKit.TILE_WALL)
+	_kit.add_cylinder("wall_terracotta", Transform3D(Basis(), amph_pos + Vector3.UP * 8.6),
+		10.4, 0.6, 7.6, 24, NairobiKit.TILE_WALL)
+	# Famous KICC Arched Entrance Gate with red KICC sign
+	var gate_c := Vector3(x, 0.0, z) + facing * 17.5
+	var basis := Basis(tangent, Vector3.UP, facing)
+	_kit.add_box("trim_stone", Transform3D(basis, gate_c + Vector3.UP * 5.8),
+		Vector3(14.0, 1.3, 1.8), NairobiKit.TILE_TRIM)
+	_kit.add_box("kicc_red", Transform3D(basis, gate_c + Vector3.UP * 6.9 + facing * 0.2),
+		Vector3(4.6, 1.35, 0.5), Vector2(1, 1))
 	for side: float in [-1.0, 1.0]:
-		var column := Vector3(x + facing.x * 15.6, 3.1, z + facing.z * 15.6) \
-			+ Vector3(facing.z, 0.0, -facing.x) * side * 4.6
-		_kit.add_cylinder("trim_stone", Transform3D(Basis(), column), 0.3, 0.26, 5.8, 10)
+		_kit.add_box("trim_stone", Transform3D(basis, gate_c + tangent * side * 6.2 + Vector3.UP * 2.9),
+			Vector3(1.6, 5.8, 1.8), NairobiKit.TILE_TRIM)
 
 
 func _times_tower(_parent: Node3D, x: float, z: float, half_w: float, half_d: float,
@@ -1099,23 +1101,26 @@ func _afya_centre(_parent: Node3D, x: float, z: float, half_w: float, half_d: fl
 		height: float, _color: Color) -> void:
 	var center := Vector3(x, 0.0, z)
 	var facing := _facing_for(x, z)
-	_kit.add_box("trim_stone", Transform3D(Basis(), Vector3(x, 3.2, z)),
-		Vector3(half_w * 2.2, 6.4, half_d * 2.2), NairobiKit.TILE_WALL)
-	_kit.add_storefront(center, half_w * 1.1, half_d * 1.1, facing, 4.6, 1)
-	# The green glass cylinder that makes Afya Centre identifiable from Tom Mboya.
-	_kit.add_cylinder("glass_curtain", Transform3D(Basis(),
-		Vector3(x, 6.4 + (height - 6.4) * 0.5, z)), 9.4, 8.6, height - 6.4, 32, Vector2(3.0, 3.0))
-	for index in 12:
-		var angle := TAU * float(index) / 12.0
-		_kit.add_box("gold", Transform3D(Basis(Vector3.UP, -angle),
-			Vector3(x + cos(angle) * 9.5, 6.4 + (height - 6.4) * 0.5, z + sin(angle) * 9.5)),
-			Vector3(0.34, height - 6.4, 0.6))
-	_kit.add_cylinder("gold", Transform3D(Basis(), Vector3(x, height + 0.6, z)),
-		9.7, 9.4, 1.2, 32, NairobiKit.TILE_TRIM)
-	_kit.add_cylinder("wall_white", Transform3D(Basis(), Vector3(x, height + 3.2, z)),
-		4.2, 4.0, 4.0, 24, NairobiKit.TILE_WALL)
-	_kit.add_box("metal_light", Transform3D(Basis(), Vector3(x, height + 7.0, z)),
-		Vector3(0.3, 4.0, 0.3))
+	var tangent := Vector3(facing.z, 0.0, -facing.x)
+	var basis := Basis(tangent, Vector3.UP, facing)
+	# Dark cantilevered entrance canopy
+	_kit.add_box("trim_dark", Transform3D(basis, center + facing * (half_d + 1.5) + Vector3.UP * 4.8),
+		Vector3(half_w * 1.9, 0.85, 4.2), NairobiKit.TILE_TRIM)
+	# Distinctive Nairobi lime-green / chartreuse tower body
+	var tower_h := height - 2.0
+	_kit.add_box("wall_afya_lime", Transform3D(basis, Vector3(x, tower_h * 0.5, z)),
+		Vector3(half_w * 2.0, tower_h, half_d * 2.0), NairobiKit.TILE_WALL)
+	# Twin recessed vertical green-tinted glass curtain strips on all faces
+	for side: float in [-1.0, 1.0]:
+		_kit.add_box("glass_curtain", Transform3D(basis,
+			Vector3(x, tower_h * 0.52, z) + tangent * side * (half_w * 0.52)),
+			Vector3(half_w * 0.55, tower_h * 0.86, half_d * 2.08), Vector2(2.0, 4.0))
+		_kit.add_box("glass_curtain", Transform3D(basis,
+			Vector3(x, tower_h * 0.52, z) + facing * side * (half_d * 0.52)),
+			Vector3(half_w * 2.08, tower_h * 0.86, half_d * 0.55), Vector2(2.0, 4.0))
+	# Crown parapet
+	_kit.add_box("wall_afya_lime", Transform3D(basis, Vector3(x, height - 0.6, z)),
+		Vector3(half_w * 2.1, 1.4, half_d * 2.1), NairobiKit.TILE_TRIM)
 
 
 func _mosque(parent: Node3D, x: float, z: float, half_w: float, half_d: float,
@@ -2033,3 +2038,51 @@ func _gate_heading(line: Array, gate_id: String) -> float:
 	if gate_id == "finish-line":
 		return 0.0
 	return 0.0
+
+
+func _build_expressway_gantries(piers: Array) -> void:
+	if piers.is_empty():
+		return
+	var gantry_root := Node3D.new()
+	gantry_root.name = "ExpresswayGantries"
+	add_child(gantry_root)
+	var green_mat := StandardMaterial3D.new()
+	green_mat.albedo_color = Color(0.043, 0.365, 0.204)
+	green_mat.roughness = 0.45
+	var white_mat := StandardMaterial3D.new()
+	white_mat.albedo_color = Color(0.95, 0.97, 0.96)
+	white_mat.roughness = 0.5
+	var steel_mat := StandardMaterial3D.new()
+	steel_mat.albedo_color = Color(0.24, 0.26, 0.29)
+	steel_mat.roughness = 0.55
+	var step := maxi(1, piers.size() / 4)
+	for i in range(0, piers.size(), step):
+		var entry: Variant = piers[i]
+		if not (entry is Dictionary):
+			continue
+		var px := float(entry.get("x", 0.0))
+		var pz := float(entry.get("z", 0.0))
+		var yaw := float(entry.get("yaw", 0.0))
+		var holder := Node3D.new()
+		holder.position = Vector3(px, EXPRESSWAY_DECK_Y - 1.2, pz)
+		holder.rotation.y = yaw
+		gantry_root.add_child(holder)
+		var sign_board := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(7.4, 1.85, 0.18)
+		sign_board.mesh = sm
+		sign_board.material_override = green_mat
+		sign_board.position = Vector3(0.0, 0.0, 0.0)
+		holder.add_child(sign_board)
+		var border_top := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(7.55, 0.10, 0.22)
+		border_top.mesh = bm
+		border_top.material_override = white_mat
+		border_top.position = Vector3(0.0, 0.92, 0.0)
+		holder.add_child(border_top)
+		var border_bot := MeshInstance3D.new()
+		border_bot.mesh = bm
+		border_bot.material_override = white_mat
+		border_bot.position = Vector3(0.0, -0.92, 0.0)
+		holder.add_child(border_bot)

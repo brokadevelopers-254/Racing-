@@ -66,11 +66,11 @@ func add_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, outward: Vector3,
 		normal = -normal
 	_ensure_open()
 	_vertex(a, normal, tile)
+	_vertex(c, normal, tile)
 	_vertex(b, normal, tile)
-	_vertex(c, normal, tile)
 	_vertex(a, normal, tile)
-	_vertex(c, normal, tile)
 	_vertex(d, normal, tile)
+	_vertex(c, normal, tile)
 	_triangles += 2
 
 
@@ -87,8 +87,8 @@ func add_triangle(a: Vector3, b: Vector3, c: Vector3, outward: Vector3,
 		normal = -normal
 	_ensure_open()
 	_vertex(a, normal, tile)
-	_vertex(b, normal, tile)
 	_vertex(c, normal, tile)
+	_vertex(b, normal, tile)
 	_triangles += 1
 
 

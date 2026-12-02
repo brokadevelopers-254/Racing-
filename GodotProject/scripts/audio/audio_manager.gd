@@ -22,6 +22,12 @@ const BUSES: Array[String] = ["Music", "Vehicle", "Effects", "Ambience", "UI"]
 const UI_POOL_SIZE := 4
 const MENU_MUSIC := "res://assets/audio/music/menu_bed.ogg"
 const RACE_MUSIC := "res://assets/audio/music/race_bed.ogg"
+const RACE_TRACKS: Array[String] = [
+	"res://assets/audio/music/race_bed.ogg",
+	"res://assets/audio/music/race_backbencher.ogg",
+	"res://assets/audio/music/race_chinje.ogg",
+	"res://assets/audio/music/race_euphoria.ogg",
+]
 const MUSIC_SILENCE_DB := -60.0
 
 var master_volume: float = 0.9
@@ -39,6 +45,8 @@ var _ambience: AudioStreamPlayer
 var _music: AudioStreamPlayer
 var music_track: String = ""
 var _music_tween: Tween
+var _rng := RandomNumberGenerator.new()
+var _race_playlist_active: bool = false
 
 
 func _ready() -> void:
@@ -61,6 +69,8 @@ func _ready() -> void:
 	_music.name = "Music"
 	_music.bus = "Music"
 	_music.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_music.finished.connect(_on_music_finished)
+	_rng.randomize()
 	add_child(_music)
 	apply_settings()
 	_connect_settings()
@@ -315,19 +325,36 @@ func _fade_music_to(volume_db: float, seconds: float) -> void:
 ## restart when moving between them), a race either crossfades to the race bed
 ## or, while that asset is unavailable, fades the menu bed out so the player
 ## never hears lobby music over an engine.
-func play_menu_music(volume_db: float = -18.0) -> void:
+func play_menu_music(volume_db: float = -9.0) -> void:
+	_race_playlist_active = false
 	start_music(MENU_MUSIC, volume_db)
 
 
-func play_race_music(volume_db: float = -17.0) -> void:
-	if ResourceLoader.exists(RACE_MUSIC):
-		start_music(RACE_MUSIC, volume_db, 1.0)
-	else:
+func play_race_music(volume_db: float = -8.0) -> void:
+	_race_playlist_active = true
+	var available: Array[String] = []
+	for t: String in RACE_TRACKS:
+		if ResourceLoader.exists(t):
+			available.append(t)
+	if available.is_empty():
 		push_warning("Race music bed missing; stopping menu music for the race.")
 		stop_music(0.8)
+		return
+	var pick := available[_rng.randi_range(0, available.size() - 1)]
+	if available.size() > 1 and pick == music_track:
+		pick = available[(available.find(pick) + _rng.randi_range(1, available.size() - 1)) % available.size()]
+	start_music(pick, volume_db, 0.8)
+	if available.size() > 1 and _music != null and _music.stream is AudioStreamOggVorbis:
+		(_music.stream as AudioStreamOggVorbis).loop = false
+
+
+func _on_music_finished() -> void:
+	if _race_playlist_active:
+		play_race_music(-8.0)
 
 
 func stop_music(fade_seconds: float = 0.6) -> void:
+	_race_playlist_active = false
 	if _music == null or not _music.playing:
 		return
 	music_track = ""

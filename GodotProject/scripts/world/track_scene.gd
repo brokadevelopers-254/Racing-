@@ -20,6 +20,7 @@ var _audio: VehicleAudio
 var _was_boosting: bool = false
 var _rivals: Array[RivalController] = []
 var _traffic: TrafficManager
+var _pedestrians: PedestrianManager
 
 
 func _ready() -> void:
@@ -192,8 +193,11 @@ func _spawn_competitors_and_traffic() -> void:
 				visual.set_paint_color(rival_paint)
 			rival.add_child(visual)
 			_rivals.append(rival)
-	else:
-		_traffic = TrafficManager.new()
-		_traffic.name = "TrafficManager"
-		add_child(_traffic)
-		_traffic.setup(loader.track, car)
+	_traffic = TrafficManager.new()
+	_traffic.name = "TrafficManager"
+	add_child(_traffic)
+	_traffic.setup(loader.track, car)
+	_pedestrians = PedestrianManager.new()
+	_pedestrians.name = "PedestrianManager"
+	add_child(_pedestrians)
+	_pedestrians.setup(car)
