@@ -13,7 +13,7 @@
     "Ambience",
     "UI"
   ],
-  "total_bytes": 593570,
+  "total_bytes": 2923555,
   "assets": [
     {
       "path": "res://assets/audio/engine/rally_idle.ogg",
@@ -304,28 +304,67 @@
     {
       "path": "res://assets/audio/music/menu_bed.ogg",
       "category": "music",
-      "description": "Original ambient menu pad (no melody, no sampled material)",
-      "duration_seconds": 10.8,
+      "description": "Nairobi sunset Amapiano/Afro-lounge menu groove (log drum, Rhodes pad, pluck)",
+      "duration_seconds": 17.78,
       "sample_rate": 44100,
       "channels": 2,
       "loops": true,
       "format": "OGG Vorbis",
-      "bytes": 132534,
+      "bytes": 402508,
       "source": "Synthesised by Tools/AssetForge/build_audio.py (Bosca-style oscillator/noise DSP)",
       "licence": "Original work, Broka Developers. Redistribution with the game permitted."
     },
     {
       "path": "res://assets/audio/music/race_bed.ogg",
       "category": "music",
-      "description": "Original 120 BPM race loop (sub pulse, shaker, two note hook)",
-      "duration_seconds": 15.4,
+      "description": "Toxic Lyrikali - Hate",
+      "duration_seconds": 66.0,
       "sample_rate": 44100,
-      "channels": 2,
+      "channels": 1,
       "loops": true,
       "format": "OGG Vorbis",
-      "bytes": 97338,
-      "source": "Synthesised by Tools/AssetForge/build_audio.py (Bosca-style oscillator/noise DSP)",
-      "licence": "Original work, Broka Developers. Redistribution with the game permitted."
+      "bytes": 549383,
+      "licence": "User-supplied track for personal/QA build.",
+      "source": "User-supplied audio converted to 44.1 kHz OGG Vorbis"
+    },
+    {
+      "path": "res://assets/audio/music/race_backbencher.ogg",
+      "category": "music",
+      "description": "Toxic Lyrikali - Backbencher",
+      "duration_seconds": 66.0,
+      "sample_rate": 44100,
+      "channels": 1,
+      "loops": true,
+      "format": "OGG Vorbis",
+      "bytes": 547585,
+      "licence": "User-supplied track for personal/QA build.",
+      "source": "User-supplied audio converted to 44.1 kHz OGG Vorbis"
+    },
+    {
+      "path": "res://assets/audio/music/race_chinje.ogg",
+      "category": "music",
+      "description": "Toxic Lyrikali - Chinje",
+      "duration_seconds": 66.0,
+      "sample_rate": 44100,
+      "channels": 1,
+      "loops": true,
+      "format": "OGG Vorbis",
+      "bytes": 528415,
+      "licence": "User-supplied track for personal/QA build.",
+      "source": "User-supplied audio converted to 44.1 kHz OGG Vorbis"
+    },
+    {
+      "path": "res://assets/audio/music/race_euphoria.ogg",
+      "category": "music",
+      "description": "Toxic Lyrikali - Euphoria",
+      "duration_seconds": 66.0,
+      "sample_rate": 44100,
+      "channels": 1,
+      "loops": true,
+      "format": "OGG Vorbis",
+      "bytes": 531966,
+      "licence": "User-supplied track for personal/QA build.",
+      "source": "User-supplied audio converted to 44.1 kHz OGG Vorbis"
     }
   ]
 }

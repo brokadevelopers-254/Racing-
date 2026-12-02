@@ -61,7 +61,7 @@ func _ready() -> void:
 	_paint_index = SettingsManager.paint_index(str(_loader.vehicles[_index].id))
 	_refresh()
 	_build_camera_pills()
-	AudioManager.play_menu_music(-20.0)
+	AudioManager.play_menu_music(-10.0)
 
 
 ## Gate 2.6.1 showroom skin: brighter glass card, display typography and one

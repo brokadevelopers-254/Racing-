@@ -39,6 +39,7 @@ const WALL_TONES := {
 	"concrete": Color(0.69, 0.68, 0.64),
 	"white": Color(0.86, 0.84, 0.78),
 	"brick": Color(0.55, 0.34, 0.27),
+	"afya_lime": Color(0.76, 0.84, 0.36),
 }
 
 var _builders: Dictionary = {}
@@ -109,15 +110,23 @@ func material(key: String) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	match key:
 		"glass_window":
-			# No reflection probes on the mobile path, so metalness would render as
-			# black; a slightly cool, glossy dielectric keeps windows readable.
-			material.albedo_color = Color(0.3, 0.4, 0.48)
+			material.albedo_color = Color(0.75, 0.85, 0.94)
+			material.albedo_texture = _glass_texture(Color(0.24, 0.36, 0.46), Color(0.95, 0.72, 0.42), 7)
+			material.uv1_scale = Vector3(0.35, 0.35, 1.0)
 			material.metallic = 0.0
-			material.roughness = 0.28
+			material.roughness = 0.16
+			material.emission_enabled = true
+			material.emission = Color(0.35, 0.26, 0.14)
+			material.emission_energy_multiplier = 0.28
 		"glass_curtain":
-			material.albedo_color = Color(0.34, 0.46, 0.56)
+			material.albedo_color = Color(0.78, 0.88, 0.96)
+			material.albedo_texture = _glass_texture(Color(0.22, 0.38, 0.50), Color(0.98, 0.76, 0.46), 19)
+			material.uv1_scale = Vector3(0.28, 0.28, 1.0)
 			material.metallic = 0.0
-			material.roughness = 0.3
+			material.roughness = 0.14
+			material.emission_enabled = true
+			material.emission = Color(0.30, 0.25, 0.16)
+			material.emission_energy_multiplier = 0.32
 		"glass_shop":
 			material.albedo_color = Color(0.22, 0.28, 0.32)
 			material.metallic = 0.0
@@ -207,6 +216,14 @@ func material(key: String) -> StandardMaterial3D:
 		"paint":
 			material.albedo_color = Color(0.9, 0.89, 0.84)
 			material.roughness = 0.6
+		"kicc_red":
+			material.albedo_color = Color(0.82, 0.14, 0.12)
+			material.roughness = 0.5
+		"clock_face":
+			material.albedo_color = Color(0.96, 0.96, 0.94)
+			material.emission_enabled = true
+			material.emission = Color(0.95, 0.92, 0.80)
+			material.emission_energy_multiplier = 0.55
 		"gold":
 			material.albedo_color = Color(0.78, 0.62, 0.24)
 			material.metallic = 0.85
@@ -795,3 +812,27 @@ func stats() -> Dictionary:
 	for key: String in _builders.keys():
 		triangles += (_builders[key] as EnvironmentMesh).triangle_count()
 	return {"families": _builders.size(), "triangles": triangles}
+
+
+func _glass_texture(base: Color, warm_lit: Color, seed_offset: int) -> ImageTexture:
+	var cache_key := "glass_%s_%d" % [base.to_html(false), seed_offset]
+	if _textures.has(cache_key):
+		return _textures[cache_key]
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9001 + seed_offset
+	for py in 64:
+		var grad := float(py) / 64.0
+		for px in 64:
+			var col := base.lerp(Color(0.55, 0.66, 0.76), (1.0 - grad) * 0.45)
+			var cell_x := px / 16
+			var cell_y := py / 16
+			var in_frame := (px % 16 == 0) or (py % 16 == 0)
+			if in_frame:
+				col = col * 0.55
+			elif ((cell_x * 7 + cell_y * 13 + seed_offset) % 5) == 0:
+				col = col.lerp(warm_lit, 0.62)
+			img.set_pixel(px, py, col)
+	var tex := ImageTexture.create_from_image(img)
+	_textures[cache_key] = tex
+	return tex

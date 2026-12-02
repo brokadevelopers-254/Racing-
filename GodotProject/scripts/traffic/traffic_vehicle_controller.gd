@@ -32,6 +32,7 @@ func configure(street: Dictionary, start_offset: float, travel_direction: int, k
 	speed_mps = 8.0 if kind == "car" else 6.0
 	_apply_pose(along)
 	_apply_color()
+	_build_silhouette()
 
 
 func advance(delta: float, slow_factor: float = 1.0) -> void:
@@ -73,3 +74,21 @@ func _apply_color() -> void:
 		_:
 			material.albedo_color = Color(0.6, 0.62, 0.66)
 	body.material_override = material
+
+
+func _build_silhouette() -> void:
+	if body == null:
+		return
+	if vehicle_kind == "matatu":
+		body.scale = Vector3(1.12, 1.45, 1.28)
+		var rack := MeshInstance3D.new()
+		var rm := BoxMesh.new()
+		rm.size = Vector3(1.75, 0.14, 3.6)
+		rack.mesh = rm
+		var rmat := StandardMaterial3D.new()
+		rmat.albedo_color = Color(0.95, 0.96, 0.98)
+		rack.material_override = rmat
+		rack.position = Vector3(0.0, 1.08, 0.0)
+		add_child(rack)
+	elif vehicle_kind == "boda":
+		body.scale = Vector3(0.35, 0.72, 0.52)

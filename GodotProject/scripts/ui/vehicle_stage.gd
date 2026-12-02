@@ -107,7 +107,7 @@ func _build_viewport() -> void:
 	floor_instance.mesh = floor_disc
 	var floor_material := StandardMaterial3D.new()
 	floor_material.albedo_color = Color(0.055, 0.06, 0.07)
-	floor_material.roughness = 0.22
+	floor_material.roughness = 0.12
 	floor_material.metallic = 0.5
 	floor_instance.material_override = floor_material
 	floor_instance.position = Vector3(0.0, -0.09, 0.0)
@@ -145,7 +145,8 @@ func _build_viewport() -> void:
 	backdrop_instance.name = "Cyclorama"
 	backdrop_instance.mesh = backdrop
 	var backdrop_material := StandardMaterial3D.new()
-	backdrop_material.albedo_color = Color(0.055, 0.045, 0.058)
+	backdrop_material.albedo_color = Color(0.055, 0.045, 0.058, 0.0)
+	backdrop_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	backdrop_material.roughness = 1.0
 	backdrop_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	backdrop_instance.material_override = backdrop_material
@@ -157,6 +158,20 @@ func _build_viewport() -> void:
 	stage_root.add_child(turntable)
 
 	_build_nairobi_skyline()
+	var dash_mat := StandardMaterial3D.new()
+	dash_mat.albedo_color = Color(0.98, 0.80, 0.08)
+	dash_mat.emission_enabled = true
+	dash_mat.emission = Color(0.98, 0.72, 0.10)
+	dash_mat.emission_energy_multiplier = 0.65
+	for d_i in 5:
+		var dash := MeshInstance3D.new()
+		dash.name = "RoadDash%d" % d_i
+		var dm := BoxMesh.new()
+		dm.size = Vector3(0.22, 0.02, 1.35)
+		dash.mesh = dm
+		dash.material_override = dash_mat
+		dash.position = Vector3(-4.2, 0.01, -4.4 + float(d_i) * 2.2)
+		stage_root.add_child(dash)
 
 	camera = Camera3D.new()
 	camera.name = "StageCamera"
@@ -170,15 +185,15 @@ func _build_viewport() -> void:
 
 func _make_environment() -> Environment:
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.02, 0.03, 0.05)
-	sky_material.sky_horizon_color = Color(0.1, 0.11, 0.13)
-	sky_material.ground_bottom_color = Color(0.015, 0.017, 0.02)
-	sky_material.ground_horizon_color = Color(0.08, 0.085, 0.1)
+	sky_material.sky_top_color = Color(0.06, 0.08, 0.16)
+	sky_material.sky_horizon_color = Color(0.72, 0.34, 0.16)
+	sky_material.ground_bottom_color = Color(0.03, 0.03, 0.04)
+	sky_material.ground_horizon_color = Color(0.32, 0.16, 0.10)
 	sky_material.sun_angle_max = 6.0
 	var sky := Sky.new()
 	sky.sky_material = sky_material
 	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
+	environment.background_mode = Environment.BG_SKY
 	environment.background_color = Color(0.045, 0.038, 0.048)
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -321,8 +336,8 @@ func _build_nairobi_skyline() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.09, 0.075, 0.095)
 	mat.emission_enabled = true
-	mat.emission = Color(0.24, 0.14, 0.08)
-	mat.emission_energy_multiplier = 0.25
+	mat.emission = Color(0.95, 0.52, 0.18)
+	mat.emission_energy_multiplier = 0.45
 	mat.roughness = 0.9
 	# KICC cylindrical tower + crown
 	var kicc := MeshInstance3D.new()

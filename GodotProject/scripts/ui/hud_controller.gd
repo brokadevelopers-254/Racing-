@@ -31,6 +31,7 @@ extends CanvasLayer
 @onready var performance_label: Label = %PerformanceLabel
 @onready var tach_bar: ProgressBar = %TachBar
 @onready var shift_lights: ShiftLights = %ShiftLights
+@onready var speed_dial: SpeedDial = %SpeedDial
 @onready var minimap_card: PanelContainer = %MinimapCard
 @onready var minimap_view: NairobiMinimap = %MinimapView
 @onready var street_toast: PanelContainer = %StreetToast
@@ -229,6 +230,10 @@ func _on_telemetry(telemetry: Dictionary) -> void:
 	tach_bar.value = ratio
 	if shift_lights != null:
 		shift_lights.set_rpm_ratio(ratio, get_process_delta_time())
+	if speed_dial != null:
+		var spd := float(telemetry.get("speed_kmh", 0.0))
+		var max_kph := _car.config.max_speed_kph() if _car != null and _car.config != null else 230.0
+		speed_dial.set_telemetry(ratio, spd / maxf(max_kph, 1.0), bool(telemetry.get("is_boosting", false)))
 	if _tach_fill != null:
 		var warm := UiTheme.CYAN.lerp(UiTheme.ACCENT, smoothstep(0.55, 0.9, ratio))
 		_tach_fill.bg_color = warm.lerp(UiTheme.RED, smoothstep(0.88, 1.0, ratio))
