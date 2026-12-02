@@ -57,6 +57,8 @@ var _shake_supplier: Callable
 func _ready() -> void:
 	add_to_group("player_vehicle")
 	floor_snap_length = 0.4
+	wall_min_slide_angle = deg_to_rad(15.0)
+	floor_max_angle = deg_to_rad(45.0)
 	if config != null:
 		_apply_config()
 	drift.drift_started.connect(func() -> void: drift_started.emit())
@@ -108,6 +110,27 @@ func set_controls_enabled(enabled: bool) -> void:
 		_throttle_target = 0.0
 		_brake_target = 0.0
 		dynamics.steer_input = 0.0
+
+
+## Authoritative spawn/restart placement: aligns Node3D transform, VehicleDynamics
+## heading, velocity, nitro, drift, and input targets from a single source.
+func place_at_spawn(spawn_pos: Vector3, heading_rad: float) -> void:
+	global_position = spawn_pos
+	rotation.y = -heading_rad
+	dynamics.place(spawn_pos, heading_rad)
+	velocity = Vector3.ZERO
+	speed_mps = 0.0
+	speed_kmh = 0.0
+	steering_input = 0.0
+	throttle_input = 0.0
+	brake_input = 0.0
+	_steer_target = 0.0
+	_throttle_target = 0.0
+	_brake_target = 0.0
+	nitro.reset()
+	drift.abort()
+	if effects != null:
+		effects.clear()
 
 
 func recover_to_track(track: Dictionary, target: Vector3) -> void:
@@ -185,14 +208,26 @@ func _read_inputs(dt: float) -> void:
 		_brake_target = 0.0
 		_steer_target = 0.0
 		return
-	var sensitivity := 1.0
+	var steer_sens := 1.0
+	var accel_sens := 1.0
+	var brake_sens := 1.0
+	var tilt_on := false
 	var settings := get_node_or_null("/root/SettingsManager")
 	if settings != null:
-		sensitivity = float(settings.call("steering_sensitivity"))
-	_throttle_target = move_toward(_throttle_target, _action("accelerate"), 4.5 * dt)
-	_brake_target = move_toward(_brake_target, _action("brake"), 6.0 * dt)
-	var steer := (_action("steer_right") - _action("steer_left")) * sensitivity
-	_steer_target = clampf(steer, -1.0, 1.0)
+		steer_sens = float(settings.call("steering_sensitivity"))
+		accel_sens = float(settings.call("accel_sensitivity"))
+		brake_sens = float(settings.call("brake_sensitivity"))
+		tilt_on = bool(settings.call("tilt_steering"))
+	var raw_accel := clampf(_action("accelerate") * accel_sens, 0.0, 1.0)
+	var raw_brake := clampf(_action("brake") * brake_sens, 0.0, 1.0)
+	_throttle_target = move_toward(_throttle_target, raw_accel, 5.2 * dt)
+	_brake_target = move_toward(_brake_target, raw_brake, 6.8 * dt)
+	var raw_steer := _action("steer_right") - _action("steer_left")
+	if tilt_on and absf(raw_steer) < 0.05:
+		var tilt_x := clampf(Input.get_accelerometer().x / 4.5, -1.0, 1.0)
+		if absf(tilt_x) > 0.08:
+			raw_steer = tilt_x
+	_steer_target = clampf(raw_steer * steer_sens, -1.0, 1.0)
 
 
 func _update_readouts() -> void:

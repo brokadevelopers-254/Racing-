@@ -122,6 +122,7 @@ func _build_options() -> void:
 		child.queue_free()
 	for key: String in VOLUME_KEYS:
 		options_slots.add_child(_make_volume_row(key))
+	_make_control_rows()
 	options_slots.add_child(_make_quality_row())
 	options_slots.add_child(_make_fps_row())
 
@@ -197,3 +198,48 @@ func _unhandled_input(event: InputEvent) -> void:
 func _format_time(seconds: float) -> String:
 	var minutes := int(seconds / 60.0)
 	return "%02d:%06.3f" % [minutes, seconds - float(minutes * 60)]
+
+
+func _make_control_rows() -> void:
+	var sens_row := HBoxContainer.new()
+	sens_row.add_theme_constant_override("separation", 12)
+	var slabel := UiTheme.make_caption("STEER SENSITIVITY", 13, UiTheme.MUTED)
+	slabel.custom_minimum_size = Vector2(150, 0)
+	sens_row.add_child(slabel)
+	var slider := HSlider.new()
+	slider.min_value = 0.5
+	slider.max_value = 1.8
+	slider.step = 0.05
+	slider.value = SettingsManager.steering_sensitivity()
+	slider.custom_minimum_size = Vector2(0, 36)
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.value_changed.connect(func(v: float) -> void: SettingsManager.set_value("steering_sensitivity", v))
+	sens_row.add_child(slider)
+	options_slots.add_child(sens_row)
+
+	var layout_row := HBoxContainer.new()
+	layout_row.add_theme_constant_override("separation", 12)
+	var llabel := UiTheme.make_caption("STEER LAYOUT", 13, UiTheme.MUTED)
+	llabel.custom_minimum_size = Vector2(150, 0)
+	layout_row.add_child(llabel)
+	var lbtn := Button.new()
+	lbtn.custom_minimum_size = Vector2(160, 40)
+	var modes := ["pad", "buttons", "wheel"]
+	lbtn.text = SettingsManager.control_layout().to_upper()
+	lbtn.pressed.connect(func() -> void:
+		var cur := modes.find(SettingsManager.control_layout())
+		var nxt: String = modes[(cur + 1) % modes.size()]
+		SettingsManager.set_value("control_layout", nxt)
+		lbtn.text = nxt.to_upper()
+	)
+	layout_row.add_child(lbtn)
+	var tbtn := Button.new()
+	tbtn.custom_minimum_size = Vector2(140, 40)
+	tbtn.text = "TILT: %s" % ("ON" if SettingsManager.tilt_steering() else "OFF")
+	tbtn.pressed.connect(func() -> void:
+		var nxt := not SettingsManager.tilt_steering()
+		SettingsManager.set_value("tilt_steering", nxt)
+		tbtn.text = "TILT: %s" % ("ON" if nxt else "OFF")
+	)
+	layout_row.add_child(tbtn)
+	options_slots.add_child(layout_row)

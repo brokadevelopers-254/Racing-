@@ -53,6 +53,10 @@ func mode_name() -> String:
 	return MODE_NAMES[mode]
 
 
+func snap() -> void:
+	_snap_pose()
+
+
 func _snap_pose() -> void:
 	if target == null:
 		return
@@ -147,7 +151,7 @@ func _clip_to_environment(anchor: Vector3, desired: Vector3) -> Vector3:
 	var exclude: Array[RID] = []
 	if target is CollisionObject3D:
 		exclude.append((target as CollisionObject3D).get_rid())
-	var query := PhysicsRayQueryParameters3D.create(anchor, desired, 1, exclude)
+	var query := PhysicsRayQueryParameters3D.create(anchor, desired, 2, exclude)
 	var hit := space.intersect_ray(query)
 	if hit.is_empty():
 		return desired
@@ -163,7 +167,7 @@ func _ground_height(position: Vector3) -> float:
 	var exclude: Array[RID] = []
 	if target is CollisionObject3D:
 		exclude.append((target as CollisionObject3D).get_rid())
-	var query := PhysicsRayQueryParameters3D.create(from, to, 1, exclude)
+	var query := PhysicsRayQueryParameters3D.create(from, to, 2, exclude)
 	var hit := space.intersect_ray(query)
 	if hit.is_empty():
 		return -INF

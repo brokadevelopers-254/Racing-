@@ -50,6 +50,9 @@ func _ready() -> void:
 		# offline capture harness, or a scene loaded during a resize). Without
 		# this the rects stay empty and nothing is drawn at all.
 		viewport.size_changed.connect(_layout)
+	var sm := get_node_or_null("/root/SettingsManager")
+	if sm != null:
+		layout_mode_name = str(sm.call("control_layout"))
 	_layout()
 
 
@@ -247,6 +250,7 @@ const ACTION_COLORS := {
 }
 
 var _nitro_charge: float = 1.0
+var layout_mode_name: String = "pad"
 
 
 func set_nitro_charge(charge: float) -> void:
@@ -323,6 +327,27 @@ func _draw_action_icon(action: String, centre: Vector2, radius: float, tint: Col
 
 
 func _draw_steer_pad(font: Font) -> void:
+	if layout_mode_name == "buttons":
+		var alpha_b := (0.55 + _steer_fade * 0.35) * opacity
+		var bw := _steer_radius * 0.78
+		var left_c := _steer_center + Vector2(-bw * 0.72, 0.0)
+		var right_c := _steer_center + Vector2(bw * 0.72, 0.0)
+		for pair: Array in [[left_c, "<", _steer_value < -0.1], [right_c, ">", _steer_value > 0.1]]:
+			var c: Vector2 = pair[0]
+			var active: bool = pair[2]
+			draw_circle(c, bw * 0.56, Color(0.04, 0.07, 0.11, (0.78 if active else 0.52) * opacity))
+			draw_arc(c, bw * 0.56, 0.0, TAU, 36, UiTheme.EXPRESSWAY_MINT if active else Color(1, 1, 1, 0.55 * alpha_b), 2.5, true)
+			draw_string(font, c + Vector2(-12.0, 8.0), str(pair[1]), HORIZONTAL_ALIGNMENT_CENTER, 24.0, 24, UiTheme.INK)
+		return
+	if layout_mode_name == "wheel":
+		var alpha_w := (0.52 + _steer_fade * 0.35) * opacity
+		draw_arc(_steer_center, _steer_radius * 0.85, 0.0, TAU, 48, Color(0.92, 0.96, 1.0, 0.75 * alpha_w), 7.0, true)
+		var ang := _steer_value * 1.15
+		var spoke := Vector2(cos(ang), sin(ang)) * _steer_radius * 0.82
+		draw_line(_steer_center - spoke, _steer_center + spoke, UiTheme.ACCENT, 5.0, true)
+		draw_line(_steer_center, _steer_center + Vector2(-sin(ang), cos(ang)) * _steer_radius * 0.82, UiTheme.EXPRESSWAY_MINT, 4.0, true)
+		draw_circle(_steer_center, _steer_radius * 0.22, Color(0.06, 0.08, 0.10, 0.9))
+		return
 	var alpha := (0.45 + _steer_fade * 0.35) * opacity
 	draw_circle(_steer_center, _steer_radius, Color(0.04, 0.07, 0.11, 0.5 * alpha))
 	draw_arc(_steer_center, _steer_radius, 0.0, TAU, 64, Color(1, 1, 1, 0.62 * alpha), 2.5, true)

@@ -48,8 +48,7 @@ func _ready() -> void:
 	car = PLAYER_CAR_SCENE.instantiate()
 	car.set_config(loader.find_vehicle(SettingsManager.selected_vehicle()))
 	add_child(car)
-	car.global_position = loader.spawn_position() + Vector3.UP * 0.4
-	car.rotation.y = -loader.spawn_heading()
+	car.place_at_spawn(loader.spawn_position() + Vector3.UP * 0.4, loader.spawn_heading())
 	# The garage's paint choice is the paint that races.
 	var paint_choice := SettingsManager.paint_index(str(car.config.id)) if car.config != null else 0
 	if paint_choice > 0 and car.visual != null and car.config != null:
@@ -99,6 +98,8 @@ func recover_vehicle() -> void:
 		var gate: Dictionary = gates[0]
 		target = Vector3(float(gate.get("x", 0.0)), 0.0, float(gate.get("z", 0.0)))
 	car.recover_to_track(loader.track, target)
+	if camera_rig != null:
+		camera_rig.snap()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -181,16 +182,15 @@ func _spawn_competitors_and_traffic() -> void:
 			rival.lane_bias = -0.18 if i % 2 == 0 else 0.18
 			rival.speed_scale = 0.88 + float(i) * 0.04
 			add_child(rival)
-			var grid_pos: Vector3 = spawn_pos + right * offsets[i].x + forward * offsets[i].y + Vector3.UP * 0.25
+			var off: Vector2 = offsets[i]
+			var grid_pos: Vector3 = spawn_pos + right * off.x + forward * off.y + Vector3.UP * 0.25
 			rival.setup(line, grid_pos, spawn_yaw, r_cfg)
 			var body := rival.get_node_or_null("Body")
 			if body != null:
 				body.visible = false
 			var visual := StylizedVehicle.new()
 			visual.build(r_cfg)
-			var rival_paint := VehicleArt.paint_color(rival_ids[i], 1)
-			if rival_paint.a > 0.01:
-				visual.set_paint_color(rival_paint)
+			visual.set_paint_color(VehicleArt.paint_color(rival_ids[i], 1))
 			rival.add_child(visual)
 			_rivals.append(rival)
 	_traffic = TrafficManager.new()

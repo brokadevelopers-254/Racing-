@@ -25,10 +25,10 @@ extends RefCounted
 const GRAVITY := 9.81
 const WHEELBASE := 2.62
 const MAX_STEER_DEG := 34.0
-const REVERSE_ACCEL := 5.2
+const REVERSE_ACCEL := 6.8
 const MAX_REVERSE_MPS := 11.0
 const IDLE_STOP_MPS := 0.12
-const STEER_RESPONSE := 5.5
+const STEER_RESPONSE := 7.2
 const YAW_RESPONSE := 11.0
 const ALIGN_GAIN := 2.8
 const HANDBRAKE_ALIGN_SCALE := 0.22
@@ -147,10 +147,11 @@ func step(
 	var mass := maxf(config.mass_kg, 1.0)
 
 	# --- Steering ---------------------------------------------------------
-	_steer_smoothed = move_toward(_steer_smoothed, steer, STEER_RESPONSE * dt)
+	var progressive_steer := signf(steer) * pow(absf(steer), 1.32)
+	_steer_smoothed = move_toward(_steer_smoothed, progressive_steer, STEER_RESPONSE * dt)
 	steer_input = _steer_smoothed
 	var speed_ratio := clampf(absf(v_long) / maxf(config.max_speed_mps, 1.0), 0.0, 1.0)
-	var lock: float = deg_to_rad(MAX_STEER_DEG) * lerpf(1.0, 0.44, sqrt(speed_ratio))
+	var lock: float = deg_to_rad(MAX_STEER_DEG) * lerpf(1.0, 0.48, pow(speed_ratio, 0.72))
 	steer_angle_rad = _steer_smoothed * lock
 
 	# --- Longitudinal -----------------------------------------------------

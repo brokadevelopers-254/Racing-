@@ -61,6 +61,11 @@ func show_performance_overlay() -> bool:
 	return bool(_values.get("show_performance_overlay", false))
 
 
+func control_layout() -> String:
+	var layout := str(_values.get("control_layout", "pad"))
+	return layout if layout in ["pad", "buttons", "wheel"] else "pad"
+
+
 func tilt_steering() -> bool:
 	return bool(_values.get("tilt_steering", false))
 
